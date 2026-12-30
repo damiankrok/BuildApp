@@ -1,5 +1,6 @@
 export * from './evidence.js'
 export * from './geometry-types.js'
+export * from './floor-outline.js'
 export * from './schema.js'
 export * from './modules.js'
 export * from './joinery.js'

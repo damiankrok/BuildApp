@@ -3,7 +3,7 @@
  * roofs and floors, columns, on every storey. One helper for every kind: a handle says which way it goes and which of
  * its points may line up; an addition asks where near a touched point to stand. And the clear distances a tape measures.
  */
-import { openingHeadRange, resolveWallTopology, nominalExtent, wallPhysicalFootprint, wallPlanPointOf, type CanonicalBuildingModel, type PlanRect, type Wall } from '@buildapp/model'
+import { floorCorners, openingHeadRange, resolveWallTopology, nominalExtent, wallPhysicalFootprint, wallPlanPointOf, type CanonicalBuildingModel, type PlanRect, type Wall } from '@buildapp/model'
 import type { EditGuide, Vec3 } from './protocol.js'
 
 export type GuideCode = 'WALL_LINE' | 'WALL_FACE' | 'OPENING_EDGE' | 'ROOF_EDGE' | 'SLAB_EDGE' | 'CENTRE' | 'SYMMETRIC' | 'EQUAL_SPACING' | 'SAME_HEIGHT' | 'SAME_SIZE' | 'RIGHT_ANGLE'
@@ -81,7 +81,7 @@ function features(m: CanonicalBuildingModel): Feature[] {
     }
   }
   for (const s of [...m.slabs, ...m.terraces, ...m.platforms]) ring(s.id, 'SLAB_EDGE', s.polygon.map((p) => at(p, y0(s.levelId) + s.topOffset)), s.levelId)
-  for (const b of m.balconies) ring(b.id, 'SLAB_EDGE', box(b.footprint, y0(b.levelId) + b.topOffset), b.levelId)
+  for (const b of m.balconies) ring(b.id, 'SLAB_EDGE', floorCorners(b).map((p) => at(p, y0(b.levelId) + b.topOffset)), b.levelId)
   for (const s of m.linearSolids) {
     if (Math.hypot(s.end.x - s.start.x, s.end.z - s.start.z) < 0.01) {
       out.push({ id: s.id, code: 'CENTRE', a: s.start, b: s.end, up: false, inside: false })

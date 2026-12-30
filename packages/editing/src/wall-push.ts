@@ -602,7 +602,7 @@ function besideMoved(model: CanonicalBuildingModel, line: Line, runs: readonly R
     const r = rectIn(line, b.footprint)
     if (!touching(r) || partly(r)) return b
     carried.add(b.id)
-    return { ...b, footprint: rectMoved(b.footprint, by) }
+    return { ...b, footprint: rectMoved(b.footprint, by), ...(b.outline ? { outline: b.outline.map((q) => movedBy(q, by)) } : {}) }
   })
   m = { ...m, balconies }
 

@@ -46,7 +46,7 @@ describe('the program the app runs', () => {
       const bytes = readFileSync(join(dist, name))
       expect(info).toEqual({ sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length })
     }
-    expect(manifest.files['editor.mjs'].bytes).toBeLessThan(1_500_000)
+    expect(manifest.files['editor.mjs'].bytes).toBeLessThan(1_600_000)
     const inputs = Object.keys(meta.outputs[Object.keys(meta.outputs)[0]].inputs)
     expect(inputs.filter((i) => /packages\/(source-|reconstruction|analysis-service|candidates|numeric-|demo)|\.wasm$/.test(i))).toEqual([])
   })

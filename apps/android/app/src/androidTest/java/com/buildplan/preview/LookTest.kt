@@ -148,6 +148,7 @@ class LookTest {
         part("care") { care() }
         part("facade") { facade() }
         part("flow") { flow() }
+        part("ways") { ways() }
         part("edit") { edit() }
         part("photo") { photo() }
         part("plot") { plot() }
@@ -322,6 +323,69 @@ class LookTest {
         settle(8)
         evidence.capture("85-window-back-there")
         compose.runOnIdle { session.reset() }
+        compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
+        compose.runOnIdle { preview.endHouseEdit() }
+    }
+
+    /** 1438: a wall's fresh coat, a balcony with sides of its own and turned, a chimney turned, a partition leant. */
+    private fun ways() {
+        compose.runOnIdle { preview.editFlat = false; preview.beginHouseEdit() }
+        compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
+        val session: EditSession = preview.houseEdit!!.session
+        val scene = preview.scene!!
+        fun take(id: String) {
+            compose.runOnIdle { session.choose(id) }
+            compose.waitUntil(SLOW_MS) { session.sheet?.target == id }
+        }
+        fun done(what: () -> Unit) {
+            val stands = preview.scene
+            compose.runOnIdle { what() }
+            compose.waitUntil(SLOW_MS) { !session.working && preview.scene !== stands }
+            settle(4)
+            android.util.Log.i("LookTest", "${session.sheet?.target}: ${session.sheet?.params?.filter { it.value != null }?.joinToString { "${it.key}=${it.value}" }}")
+        }
+        val flank = scene.objects.filter { it.kind == "wall" && it.levelId == scene.groundLevelId && it.bounds.size.x < 1.0 && it.bounds.size.z > 3.0 }.maxBy { it.bounds.max.x }
+        look("90-before", 60.0, 14.0, 0.7)
+        take(flank.id)
+        compose.runOnIdle { preview.flowPace = 0.0 }
+        done { session.set("colour", JsonPrimitive("#d9a441")) }
+        compose.runOnUiThread { preview.flowPace = 0.1 }
+        settle(4)
+        compose.runOnUiThread { preview.flowPace = 0.0 }
+        settle(1)
+        evidence.capture("90-paint-way", still = false)
+        compose.runOnUiThread { preview.flowPace = 1.0 }
+        val balcony = scene.objects.first { it.kind == "balcony" }
+        look("91-before", 32.0, 24.0, 0.55)
+        take(balcony.id)
+        val out = session.sheet!!.handles.first { it.shape == "MOVE" }.axes.first { it.param.startsWith("edge") }
+        val now = session.sheet!!.params.first { it.key == out.param }.value!!.content.toDouble()
+        done { session.set(out.param, JsonPrimitive(now + 1.6)) }
+        done { session.set("rotation", JsonPrimitive(12.0)) }
+        compose.runOnIdle { session.open(EditTab.TURN) }
+        evidence.capture("91-balcony-turned")
+        compose.runOnIdle { session.open(EditTab.SHAPE) }
+        evidence.capture("92-balcony-shape")
+        done { session.set("rounding", JsonPrimitive(0.8)) }
+        evidence.capture("93-balcony-round")
+        look("94-before", 40.0, 38.0, 0.5)
+        val stack = scene.objects.filter { it.kind == "chimney" }.maxBy { it.bounds.max.x }
+        take(stack.id)
+        done { session.set("rotation", JsonPrimitive(30.0)) }
+        compose.runOnIdle { session.open(EditTab.TURN) }
+        evidence.capture("94-chimney-turned")
+        compose.runOnIdle { session.lie(true) }
+        val lean = scene.objects.filter { it.kind == "partition" || it.kind == "wall" && it.levelId == scene.groundLevelId }.map { it.id }.firstOrNull { id ->
+            take(id)
+            session.sheet?.params?.any { it.key == "lean" && (it.max ?: 0.0) >= 12.0 } == true
+        }
+        android.util.Log.i("LookTest", "leans: $lean")
+        if (lean != null) {
+            done { session.set("lean", JsonPrimitive(12.0)) }
+            compose.runOnIdle { session.open(EditTab.TURN) }
+            evidence.drawn(scenario, "95-partition-leant")
+        }
+        compose.runOnIdle { session.lie(false); session.reset() }
         compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
         compose.runOnIdle { preview.endHouseEdit() }
     }

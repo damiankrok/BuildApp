@@ -557,7 +557,7 @@ internal class EditSession(
     }
 
     /** The size a difference is added to: an end of a wall or a side of a window goes by so much, and it comes out so long. */
-    private fun sizeOf(of: EditSheet, key: String): EditParam? = if (of.kind == "ROOM") ACROSS[key]?.let { k -> of.params.firstOrNull { it.key == k } } else if (key == "offsetBottom") of.params.firstOrNull { it.key == "height" } else if (key !in ENDS) null else of.params.firstOrNull { it.key == "length" } ?: of.params.firstOrNull { it.key == "width" }
+    private fun sizeOf(of: EditSheet, key: String): EditParam? = if (of.kind == "ROOM" || of.kind == "CHIMNEY") ACROSS[key]?.let { k -> of.params.firstOrNull { it.key == k } } else if (key == "offsetBottom" || key == "offsetTop") of.params.firstOrNull { it.key == "height" } else if (key !in ENDS) null else of.params.firstOrNull { it.key == "length" } ?: of.params.firstOrNull { it.key == "width" }
     private fun reads(of: EditSheet): (String) -> Double = { key -> sizeOf(of, key)?.number ?: 0.0 }
 
     private fun readings(h: HandleHold): List<Reading> = h.ways.mapIndexed { i, w -> reading(w.param, h.places[i].value) }
@@ -964,7 +964,7 @@ internal class EditSession(
         /** Differences, not sizes: by how much an end is pulled out. */
         private val ENDS = setOf("offsetStart", "offsetEnd")
 
-        /** A side of a room goes by so much, and the room comes out so wide. */
+        /** A side of a room or a stack goes by so much, and it comes out so wide. */
         private val ACROSS = mapOf("edgeMinX" to "width", "edgeMaxX" to "width", "edgeMinZ" to "depth", "edgeMaxZ" to "depth")
 
         /** How far it has gone from where it stood. */

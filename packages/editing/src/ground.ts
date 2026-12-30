@@ -2,12 +2,14 @@
  * What the house stands out with at its feet and on its walls: terraces, balconies, landings and steps. Every edge that is
  * free can be moved; an edge against a wall belongs to the wall and goes with it.
  */
+import { askew, follow } from './floor-lines.js'
 import { TERRACE_COVER_DEFAULT, type Balcony, type Platform, type StepRun, type Terrace, type Vec2, type Wall } from '@buildapp/model'
 import { compileTerraceCover } from '@buildapp/geometry'
 import type { Addition } from './editor.js'
 import { gradeOf } from './carried.js'
 import { freshId } from './ids.js'
-import { floorOf, freeSides, outlineFrom, reachOf, refloor, runsInto, sideControls, solidAt, type Floor } from './floors.js'
+import { shapeAsked, shapeControls } from './floor-shape.js'
+import { balconyOf, floorOf, freeSides, reachOf, refloor, runsInto, sideControls, solidAt, type Floor } from './floors.js'
 import { railed, withoutRailings, INFILLS, type Infill } from './railings.js'
 import { wallNormal } from './roof-net.js'
 import { add2, at3, boxLines, clamp, drawn, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, refuse, settle, sub2, unit2, type Finish, type Model, type NumberSpec, type Snap } from './roof-kit.js'
@@ -71,6 +73,8 @@ export const FLOOR_EDITOR = editorOf({
     const f = floorOf(m, id)
     if (!f || f.is === 'balconies') return null
     const { numbers, handles, sides, plane } = isLevel(f) ? sideControls(m, f) : { numbers: [] as NumberSpec[], handles: [], sides: [], plane: undefined }
+    const shape = isLevel(f) ? shapeControls(m, f) : { numbers: [], handles: [], others: [] }
+    numbers.push(...shape.numbers)
     const grade = Math.min(gradeOf(m), f.top - f.o.thickness)
     const mid = { x: (reachOf(f.outline, { x: 1, z: 0 }) - reachOf(f.outline, { x: -1, z: 0 })) / 2, z: (reachOf(f.outline, { x: 0, z: 1 }) - reachOf(f.outline, { x: 0, z: -1 })) / 2 }
     const cover = f.is === 'terraces' ? f.o.cover : undefined
@@ -86,11 +90,12 @@ export const FLOOR_EDITOR = editorOf({
       name: f.o.name ?? null,
       numbers,
       others: [
+        ...shape.others,
         ...(f.is === 'terraces' ? [{ key: 'finish', group: 'LOOK' as const, type: 'CHOICE' as const, value: finish, options: [...FLOOR_FINISHES] }] : []),
         ...(cover ? [{ key: 'boardDirection', group: 'MODULE' as const, type: 'CHOICE' as const, value: cover.along === 'X' ? 'ALONG_X' : 'ALONG_Z', options: ['ALONG_X', 'ALONG_Z'] }] : []),
         ...lookParams(m, f.o.materialId, f.is === 'platforms' ? ['PAVING', 'CONCRETE', 'STONE', 'DECK_BOARDS'] : []),
       ],
-      handles: [...handles, { key: 'top', shape: 'TOP', at: at3(mid, f.top), axes: [{ param: 'elevation', axis: UP }] }],
+      handles: [...handles, ...shape.handles, { key: 'top', shape: 'TOP', at: at3(mid, f.top), axes: [{ param: 'elevation', axis: UP }] }],
       actions: ['REMOVE'],
       skip: m.railings.filter((r) => r.hostId === id).map((r) => r.id),
       levelId: f.o.levelId,
@@ -101,7 +106,9 @@ export const FLOOR_EDITOR = editorOf({
   apply(m, id, values) {
     const f = floorOf(m, id)
     if (!f || f.is === 'balconies') return refuse('NOT_EDITABLE', id)
-    const done = refloor(m, f, outlineFrom(f, values), num(values, 'elevation', f.top))
+    const asked = shapeAsked(m, f, values)
+    if (!asked) return refuse('NO_ROOM', id)
+    const done = refloor(m, f, asked.outline, asked.top, asked.rounding)
     if ('refusal' in done) return { ok: false, refusal: done.refusal }
     let out = done.model
     if (f.is === 'terraces') {
@@ -157,6 +164,8 @@ export const BALCONY_EDITOR = editorOf({
     const { numbers, handles, plane } = sideControls(m, f)
     const b = f.o
     const free = freeSides(m, f)
+    const shape = shapeControls(m, f)
+    numbers.push(...shape.numbers)
     numbers.push({ key: 'elevation', group: 'PLACE', type: 'LENGTH', value: f.top, lo: Math.min(f.top, Math.max(1.8, f.top - 1)), hi: f.top + 1, snaps: heights(m, f) })
     numbers.push({ key: 'thickness', group: 'SIZE', type: 'LENGTH', value: b.thickness, lo: Math.min(b.thickness, 0.12), hi: Math.max(b.thickness, 0.8), step: 0.01, steady: true })
     const c = { x: (b.footprint.minX + b.footprint.maxX) / 2, z: (b.footprint.minZ + b.footprint.maxZ) / 2 }
@@ -164,8 +173,8 @@ export const BALCONY_EDITOR = editorOf({
       kind: 'BALCONY',
       name: b.name ?? null,
       numbers,
-      others: [...(free.length > 0 ? [{ key: 'railing', group: 'SHAPE' as const, type: 'CHOICE' as const, value: infillOf(m, id), options: [...INFILLS] }] : []), ...lookParams(m, b.materialId, BALCONY_FINISHES)],
-      handles: [...handles, { key: 'top', shape: 'TOP', at: at3(c, f.top), axes: [{ param: 'elevation', axis: UP }] }],
+      others: [...(free.length > 0 ? [{ key: 'railing', group: 'SHAPE' as const, type: 'CHOICE' as const, value: infillOf(m, id), options: [...INFILLS] }] : []), ...shape.others, ...lookParams(m, b.materialId, BALCONY_FINISHES)],
+      handles: [...handles, ...shape.handles, { key: 'top', shape: 'TOP', at: at3(c, f.top), axes: [{ param: 'elevation', axis: UP }] }],
       actions: ['REMOVE'],
       skip: m.railings.filter((r) => r.hostId === id).map((r) => r.id),
       levelId: b.levelId,
@@ -176,7 +185,9 @@ export const BALCONY_EDITOR = editorOf({
   apply(m, id, values) {
     const f = floorOf(m, id)
     if (!f || f.is !== 'balconies') return refuse('NOT_EDITABLE', id)
-    const done = refloor(m, f, outlineFrom(f, values), num(values, 'elevation', f.top))
+    const asked = shapeAsked(m, f, values)
+    if (!asked) return refuse('NO_ROOM', id)
+    const done = refloor(m, f, asked.outline, asked.top, asked.rounding)
     if ('refusal' in done) return { ok: false, refusal: done.refusal }
     let out = done.model
     const b = out.balconies.find((x) => x.id === id) as Balcony
@@ -204,8 +215,8 @@ export function carryUnder(before: Model, draft: Model, was: Floor): Model {
       if ((s.role !== 'COLUMN' && s.role !== 'POST') || Math.abs(Math.max(s.start.y, s.end.y) - y0) > 0.03) return []
       const p = { x: s.start.x, z: s.start.z }
       if (![{ x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }].every((n) => dot2(p, n) < reachOf(was.outline, n) + 0.05)) return []
-      let q = p
-      for (const n of [{ x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }]) {
+      let q = askew(was.outline, is.outline) ? follow(was.outline, is.outline, 0.6)(p) : p
+      if (q === p) for (const n of [{ x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }]) {
         const [a, b] = [reachOf(was.outline, n), reachOf(is.outline, n)]
         if (Math.abs(b - a) > 1e-9 && a - dot2(p, n) < 0.6) q = add2(q, n, b - a)
       }
@@ -417,7 +428,6 @@ export const BALCONY_ADDITION: Addition = {
   add(m, edit) {
     const face = nearestFace(m, edit.at, edit.at.y, hostWall(m, edit.host))
     if (!face) return refuse('NOT_EDITABLE', edit.host)
-    if (Math.abs(face.n.x) > 1e-6 && Math.abs(face.n.z) > 1e-6) return refuse('UNSUPPORTED_SHAPE', edit.host)
     const door = openingNear(m, face.wall, face.t, edit.at.y)
     // at the floor of the storey the finger is on; at a door, at its threshold
     const floors = m.levels.map((l) => l.elevation).filter((e) => e > 1.8)
@@ -434,9 +444,7 @@ export const BALCONY_ADDITION: Addition = {
       const w = width * k
       const mid = clamp(door?.t ?? drawnAlong(m, face, edit.at.y), Math.min(w / 2, face.L / 2), Math.max(face.L - w / 2, face.L / 2))
       const outline = against(face, mid - w / 2, mid + w / 2, depth * k)
-      const xs = outline.map((p) => p.x)
-      const zs = outline.map((p) => p.z)
-      const b: Balcony = { id, levelId: level.id, kind: 'BALCONY', footprint: { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }, topOffset: top - level.elevation, thickness, materialId: mat.id }
+      const b = balconyOf({ id, levelId: level.id, kind: 'BALCONY', footprint: { minX: 0, maxX: 1, minZ: 0, maxZ: 1 }, topOffset: top - level.elevation, thickness, materialId: mat.id }, outline)
       const f: Floor = { is: 'balconies', o: b, outline: [{ x: 1e6, z: 1e6 }, { x: 1e6 + 1, z: 1e6 }, { x: 1e6, z: 1e6 + 1 }], top }
       if (runsInto(m, f, outline, [])) continue
       const out = put(mat.model, 'balconies', b)

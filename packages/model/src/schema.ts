@@ -151,6 +151,8 @@ export const WallSchema = z
     baseOffset: finite,
     kind: z.enum(['EXTERIOR', 'INTERIOR']),
     topProfile: WallTopProfileSchema.optional(),
+    /** v3.60.0: a partition that leans, degrees out of plumb towards the side its outer face looks to; its base stays. */
+    leanDeg: finite.min(-45).max(45).optional(),
     materialId: IdSchema.optional(),
   })
   .strict()
@@ -597,6 +599,10 @@ export const BalconySchema = z
     materialId: IdSchema.optional(),
     /** v3.55.3 (additive): what the slab's underside is clad in, when it is not its own material (boards under a balcony). */
     soffitMaterialId: IdSchema.optional(),
+    /** 1438 (additive): its corners, when it is not the rectangle of `footprint`, which is then the box round them. */
+    outline: PlanPolygonSchema.optional(),
+    /** 1438 (additive): how round each corner is, metres of radius, one for each corner of the outline; absent: sharp ones. */
+    cornerRadii: z.array(nonNegative).optional(),
   })
   .strict()
 export type Balcony = z.infer<typeof BalconySchema>
@@ -646,6 +652,8 @@ export const TerraceSchema = z
     polygon: PlanPolygonSchema,
     /** Top surface above the level's finished floor (0 = flush with the threshold). */
     topOffset: finite,
+    /** 1438 (additive): how round each corner is, metres of radius, one for each corner of the outline; absent: sharp ones. */
+    cornerRadii: z.array(nonNegative).optional(),
     /** Down to the terrain or the plinth: what the platform's edge shows. */
     thickness: positive,
     surface: z.enum(['PAVED', 'DECK', 'UNKNOWN']),
@@ -693,6 +701,8 @@ export const ChimneySchema = z
      * deep, round a flue `flue` square that stays open, with a liner pot rising `pot` above the cap. Absent: a plain block.
      */
     crown: z.object({ overhang: nonNegative, thickness: positive, flue: positive, pot: nonNegative }).strict().optional(),
+    /** v3.60.0: a stack standing aslant: its own width and depth, turned by `deg` from x towards z about the middle of its footprint, which is the box round it. */
+    turned: z.object({ deg: finite.gt(-90).lt(90), width: positive, depth: positive }).strict().optional(),
   })
   .strict()
 export type Chimney = z.infer<typeof ChimneySchema>
@@ -1051,6 +1061,8 @@ export const PlatformSchema = z
     /** The exterior walls the platform lies against. */
     hostWallIds: z.array(IdSchema).optional(),
     materialId: IdSchema.optional(),
+    /** 1438 (additive): how round each corner is, metres of radius, one for each corner of the outline; absent: sharp ones. */
+    cornerRadii: z.array(nonNegative).optional(),
   })
   .strict()
 export type Platform = z.infer<typeof PlatformSchema>

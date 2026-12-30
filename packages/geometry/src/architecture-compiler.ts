@@ -15,6 +15,7 @@
  * primitives compile.
  */
 import {
+  floorEdge,
   linearSolidBasis,
   pointOnPolygonBoundary,
   pointInPolygonStrict,
@@ -280,20 +281,21 @@ function compileWallPanelInto(panel: WallPanel, lining: Triangle[]): Triangle[] 
 export function compilePlatform(p: Platform, level: Level): Triangle[] | null {
   const y0 = level.elevation + p.topOffset
   const topAt = (x: number, z: number): number => (p.slope ? y0 - p.slope.gradient * ((x - p.slope.origin.x) * p.slope.downhill.x + (z - p.slope.origin.z) * p.slope.downhill.z) : y0)
-  const tri = triangulatePolygon(p.polygon)
+  const edge = floorEdge(p)
+  const tri = triangulatePolygon(edge)
   if (!tri) return null
   const out: Triangle[] = []
   const T = (q: Vec2): Vec3 => v3(q.x, topAt(q.x, q.z), q.z)
   const B = (q: Vec2): Vec3 => v3(q.x, topAt(q.x, q.z) - p.thickness, q.z)
   const up = p.slope ? v3(p.slope.gradient * p.slope.downhill.x, 1, p.slope.gradient * p.slope.downhill.z) : v3(0, 1, 0)
   for (const [i, j, k] of tri) {
-    triOut(out, T(p.polygon[i]), T(p.polygon[j]), T(p.polygon[k]), up)
-    triOut(out, B(p.polygon[i]), B(p.polygon[j]), B(p.polygon[k]), v3(-up.x, -up.y, -up.z))
+    triOut(out, T(edge[i]), T(edge[j]), T(edge[k]), up)
+    triOut(out, B(edge[i]), B(edge[j]), B(edge[k]), v3(-up.x, -up.y, -up.z))
   }
-  const ccw = signed(p.polygon) > 0
-  for (let i = 0; i < p.polygon.length; i++) {
-    const a = p.polygon[i]
-    const b = p.polygon[(i + 1) % p.polygon.length]
+  const ccw = signed(edge) > 0
+  for (let i = 0; i < edge.length; i++) {
+    const a = edge[i]
+    const b = edge[(i + 1) % edge.length]
     const outward = ccw ? v3(b.z - a.z, 0, -(b.x - a.x)) : v3(-(b.z - a.z), 0, b.x - a.x)
     quadOut(out, B(a), B(b), T(b), T(a), outward)
   }

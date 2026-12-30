@@ -60,15 +60,22 @@ internal object Gizmo {
                 val apart = level.indices.any { i -> (0 until i).any { j -> level[i].lead.way dot level[j].lead.way > 0.9 } }
                 arms.map { h -> h.lead.way.let { w -> Grip(h, Grip.Kind.SIZE, w, own = if (apart && h in level) h.point else null, tint = ways.of(w)) } }
             }
-            GizmoMode.SHAPE -> all.filter { it.shape == CORNER }.mapNotNull { h ->
-                // A corner goes two ways; an edge square to itself.
-                val lead = h.axes.firstOrNull { it.perMetre != 0.0 } ?: return@mapNotNull null
-                if (parted(h).size > 1) Grip(h, Grip.Kind.CORNER, Vec3.ZERO, own = h.point, tint = Grip.Tint.TURN)
-                else Grip(h, Grip.Kind.SIZE, lead.way, own = h.point, tint = Grip.Tint.UP)
-            }
-            GizmoMode.TURN -> all.filter { it.shape == TURN }.take(1).map { Grip(it, Grip.Kind.RING, it.axes[0].way, tint = Grip.Tint.TURN) }
+            GizmoMode.SHAPE -> all.filter { it.shape == CORNER && !leans(it) }.mapNotNull(::cornered)
+            // Turned by its ring, and tipped by its head: both are how it stands.
+            GizmoMode.TURN -> all.filter { it.shape == TURN }.take(1).map { Grip(it, Grip.Kind.RING, it.axes[0].way, tint = Grip.Tint.TURN) } +
+                all.filter { it.shape == CORNER && leans(it) }.mapNotNull(::cornered)
         }
     }
+
+    /** A corner goes two ways; an edge square to itself. */
+    private fun cornered(h: EditHandle): Grip? {
+        val lead = h.axes.firstOrNull { it.perMetre != 0.0 } ?: return null
+        return if (parted(h).size > 1) Grip(h, Grip.Kind.CORNER, Vec3.ZERO, own = h.point, tint = Grip.Tint.TURN)
+        else Grip(h, Grip.Kind.SIZE, lead.way, own = h.point, tint = Grip.Tint.UP)
+    }
+
+    /** Whether it tips the thing out of plumb. */
+    private fun leans(h: EditHandle): Boolean = h.axes.any { it.param in LEANS }
 
     /** The middle of the thing, as its handles say it: it stays where it is whatever tool is shown. */
     fun middle(sheet: EditSheet, local: Boolean): Vec3? {
@@ -128,6 +135,7 @@ internal object Gizmo {
     }
 
     const val TURN = "TURN"
+    private val LEANS = setOf("lean", "leanX", "leanZ")
     private const val CORNER = "CORNER"
     private const val LOCAL = "LOCAL"
     private const val WORLD = "WORLD"

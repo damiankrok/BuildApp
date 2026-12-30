@@ -3,7 +3,7 @@
  * lower, taken away, or carried further out than the frame, up to where the balcony between them ends. What stands out
  * past the frame's face is a panel hosted on it; it is made again from the leg whenever the frame changes.
  */
-import type { WallPanel } from '@buildapp/model'
+import { floorCorners, type WallPanel } from '@buildapp/model'
 import type { KindEditor } from './editor.js'
 import type { Vec3 } from './protocol.js'
 import { heightAt, partsOf, withLegs, SIDES, type Leg, type Side } from './frame-legs.js'
@@ -97,7 +97,7 @@ function fronts(m: Model, p: WallPanel): Snap[] {
   const face = dot2(p.start, n)
   const [t0, t1] = [dot2(p.start, u), dot2(p.end, u)]
   const outlines = [
-    ...m.balconies.map((b) => ({ id: b.id, at: [{ x: b.footprint.minX, z: b.footprint.minZ }, { x: b.footprint.maxX, z: b.footprint.maxZ }] })),
+    ...m.balconies.map((b) => ({ id: b.id, at: floorCorners(b) })),
     ...m.terraces.map((t) => ({ id: t.id, at: [...t.polygon] })),
     ...m.platforms.map((t) => ({ id: t.id, at: [...t.polygon] })),
   ]

@@ -3,7 +3,7 @@
  * shapes on the screen and on the designer's sheet and works nothing out itself; with an edit given it is the plan that
  * edit would give, rooms and their areas with it, cheap enough to ask for while a finger moves.
  */
-import { layoutStair, nominalExtent, openingLeaves, resolveWallTopology, wallPhysicalFootprint, type CanonicalBuildingModel, type Door, type Level, type Opening, type Room, type Vec2, type Wall } from '@buildapp/model'
+import { floorEdge, layoutStair, nominalExtent, openingLeaves, resolveWallTopology, stackCorners, wallPhysicalFootprint, type CanonicalBuildingModel, type Door, type Level, type Opening, type Room, type Vec2, type Wall } from '@buildapp/model'
 import { dotOf, lineOfWall, outOf, pointAt, tidy } from './plan.js'
 import type { EditPlan, PlanLevel, PlanOpening } from './protocol.js'
 import { roomArea } from './rooms.js'
@@ -140,14 +140,14 @@ export function planOf(model: CanonicalBuildingModel): EditPlan {
       const rooms = model.rooms.filter((r) => r.levelId === level.id).map((r) => ({ id: r.id, name: r.name ?? null, polygon: ring(r.polygon), holes: (r.holes ?? []).map(ring), area: Math.round(roomArea(r) * 1000) / 1000, at: middleOf(r) }))
       const flat = model.slabs.filter((s) => s.levelId === level.id)
       const beside = [
-        ...model.terraces.filter((t) => t.levelId === level.id).map((t) => ({ id: t.id, kind: 'TERRACE', polygon: ring(t.polygon) })),
-        ...model.platforms.filter((p) => p.levelId === level.id).map((p) => ({ id: p.id, kind: 'PLATFORM', polygon: ring(p.polygon) })),
-        ...model.balconies.filter((b) => b.levelId === level.id).map((b) => ({ id: b.id, kind: 'BALCONY', polygon: rect(b.footprint) })),
+        ...model.terraces.filter((t) => t.levelId === level.id).map((t) => ({ id: t.id, kind: 'TERRACE', polygon: ring(floorEdge(t)) })),
+        ...model.platforms.filter((p) => p.levelId === level.id).map((p) => ({ id: p.id, kind: 'PLATFORM', polygon: ring(floorEdge(p)) })),
+        ...model.balconies.filter((b) => b.levelId === level.id).map((b) => ({ id: b.id, kind: 'BALCONY', polygon: b.outline || b.cornerRadii ? ring(floorEdge(b)) : rect(b.footprint) })),
       ]
       const cut = level.elevation + CUT_M
       const chimneys = model.chimneys.flatMap((c) => {
         const base = (model.levels.find((l) => l.id === c.levelId)?.elevation ?? 0) + c.baseOffset
-        return base <= cut && base + c.height >= cut ? [{ id: c.id, polygon: rect(c.footprint) }] : []
+        return base <= cut && base + c.height >= cut ? [{ id: c.id, polygon: c.turned ? ring(stackCorners(c)) : rect(c.footprint) }] : []
       })
       // the storey's size is that of its outside walls; an attic nobody closed has at least its floor
       const seen = (outside.length > 0 ? walls.filter((w) => w.kind === 'EXTERIOR').flatMap((w) => w.polygon) : [...walls.flatMap((w) => w.polygon), ...rooms.flatMap((r) => r.polygon), ...flat.flatMap((s) => s.polygon)])

@@ -452,6 +452,7 @@ export const WALLS: KindEditor = {
     const breast = Math.min(half, 1.1)
     const turn = turns(model, w) ? angleOf(model, w) : null
     const skew = cornersOf(model, w)
+    const leans = w.kind === 'INTERIOR' ? leanRange(model, w) : null
     const lies = tidy(Math.round(offSquare(model, w) * 10) / 10)
     // along its own line, as far as both its ends can go
     const glide = glideOf(model, w, limits)
@@ -467,6 +468,7 @@ export const WALLS: KindEditor = {
       ...(turn === null ? [] : [{ key: 'rotation', group: 'PLACE', type: 'ANGLE', value: turn, min: -90, max: 90, step: 5 } as EditParam]),
       ...(skew.turn ? [{ key: 'rotation', group: 'PLACE', type: 'ANGLE', value: lies, min: tidy(lies + skew.turn.min), max: tidy(lies + skew.turn.max), step: 1 } as EditParam] : []),
       ...skew.corners.flatMap((c) => [...(c.out.min < c.out.max ? [lengthParam(`${c.key}Out`, 'SHAPE', 0, c.out, STEP_M)] : []), ...(c.along.min < c.along.max ? [lengthParam(`${c.key}Along`, 'SHAPE', 0, c.along, STEP_M)] : [])]),
+      ...(leans ? [{ key: 'lean', group: 'SHAPE', type: 'ANGLE', value: w.leanDeg ?? 0, ...leans, step: 1 } as EditParam] : []),
       ...lookParams(model, outsideOf(model, w), 'WALL'),
       ...(w.kind === 'EXTERIOR' ? [{ key: 'scope', group: 'LOOK', type: 'CHOICE', value: 'THIS', options: ['THIS', 'FACADE', 'HOUSE'] } as EditParam] : [{ key: 'scope', group: 'LOOK', type: 'CHOICE', value: 'THIS', options: ['THIS', 'HOUSE'] } as EditParam]),
     ]
@@ -498,6 +500,11 @@ export const WALLS: KindEditor = {
       { key: 'end', shape: 'SIDE', at: on(L, half, middle), axes: [end] },
       ...(limits.height ? [{ key: 'top', shape: 'TOP', at: on(L / 2, visible, middle), axes: [{ param: 'height', axis: up, perMetre: 1, ...high, step: STEP_M, ...levelled }] } as EditHandle] : []),
     ]
+    // its head by itself: the foot stays where it stands
+    if (leans) {
+      const tall = Math.max(0.5, visible)
+      handles.push({ key: 'head', shape: 'CORNER', at: on(L / 2, visible, middle + Math.tan(((w.leanDeg ?? 0) * Math.PI) / 180) * visible), axes: [{ param: 'lean', axis: axis(line.n), perMetre: 180 / Math.PI / tall, ...leans, step: 1, ...guided([{ value: 0, code: 'RIGHT_ANGLE' }]) }] })
+    }
     if (turn !== null) handles.push({ key: 'turn', shape: 'TURN', at: on(L / 2, half, middle), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 }, perMetre: 1, min: -180, max: 180, step: 1, snaps: [0, 45, -45, 90, -90, 135, -135, 180, -180] }] })
     if (skew.turn) handles.push({ key: 'turn', shape: 'TURN', at: on(L / 2, half, middle), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 }, perMetre: 1, min: tidy(lies + skew.turn.min), max: tidy(lies + skew.turn.max), step: 1, snaps: [0] }] })
     // a corner of the house by itself: the two walls that meet there turn to it
@@ -556,6 +563,10 @@ export const WALLS: KindEditor = {
       const bad = step(cornerMoved(m, now(), end, { out: out ?? 0, along: along ?? 0 }))
       if (bad) return bad
     }
+    if ('lean' in values) {
+      const bad = step(leant(m, now(), values.lean))
+      if (bad) return bad
+    }
     for (const key of ['thickness', 'height', 'push', 'slide', 'offsetStart', 'offsetEnd', 'length'] as const) {
       if (!(key in values)) continue
       const v = values[key]
@@ -610,6 +621,44 @@ export const WALLS: KindEditor = {
 function heightOf(model: CanonicalBuildingModel, w: Wall, top: number): number {
   if (w.kind === 'EXTERIOR' && carries(model, w)) return levelHeight(model, w.levelId)?.value ?? top
   return top
+}
+
+/** A partition leans no further than this, degrees. */
+const LEANS_MOST = 30
+
+/** Whether the head of a partition leaning by [deg] is still in the open: in no other wall of its storey. */
+function leansInto(model: CanonicalBuildingModel, w: Wall, deg: number): string | null {
+  const line = lineOfWall(w)
+  const L = lengthOf(w)
+  const by = Math.tan((deg * Math.PI) / 180) * topOf(model, w)
+  for (const k of model.walls) {
+    if (k.id === w.id || k.levelId !== w.levelId) continue
+    const l = lineOfWall(k)
+    const corners = [k.start, k.end].flatMap((p) => [p, { x: p.x - l.n.x * k.thickness, z: p.z - l.n.z * k.thickness }])
+    const s = corners.map((p) => outOf(line, p))
+    const t = corners.map((p) => alongOf(line, p))
+    // what stands across it, it slides along; what stands along it, it would go into
+    if (!parallel(line, l) || Math.min(...t) > L - 0.05 || Math.max(...t) < 0.05) continue
+    const [near, far] = [Math.min(...s), Math.max(...s)]
+    if (deg > 0 ? near > -0.05 && near < by : far < -w.thickness + 0.05 && far > by - w.thickness) return k.id
+  }
+  return null
+}
+
+function leanRange(model: CanonicalBuildingModel, w: Wall): Range | null {
+  const most = (way: number): number => { let d = 0; while (d < LEANS_MOST && !leansInto(model, w, way * (d + 1))) d++; return d }
+  const r = { min: Math.min(-most(-1), w.leanDeg ?? 0), max: Math.max(most(1), w.leanDeg ?? 0) }
+  return r.max - r.min > 0.5 ? r : null
+}
+
+function leant(model: CanonicalBuildingModel, w: Wall, v: unknown): EditResult {
+  if (w.kind !== 'INTERIOR') return refusal('NOT_EDITABLE', w.id)
+  if (typeof v !== 'number' || Math.abs(v) > LEANS_MOST + 1e-9) return refusal('OUT_OF_RANGE', w.id)
+  const into = leansInto(model, w, v)
+  if (into) return refusal('NO_ROOM', into)
+  const { leanDeg: _, ...rest } = w
+  const next: Wall = Math.abs(v) < 0.05 ? rest : { ...rest, leanDeg: Math.round(v * 10) / 10 }
+  return { ok: true, model: { ...model, walls: model.walls.map((x) => (x.id === w.id ? next : x)) } }
 }
 
 function heightSet(model: CanonicalBuildingModel, w: Wall, v: number): EditResult {

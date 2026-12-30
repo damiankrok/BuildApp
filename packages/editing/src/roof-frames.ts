@@ -4,6 +4,7 @@
  * its own side wall, and its back stays on the gable wall behind it.
  */
 import type { Vec2, WallPanel, WallPanelProfilePoint } from '@buildapp/model'
+import { balconyOf } from './floors.js'
 import { leaningAs, uprightFrame } from './frame-legs.js'
 import { covers, type Cover } from './roof-carry.js'
 import { wallNormal } from './roof-net.js'
@@ -183,7 +184,8 @@ export function betweenLegs(before: Model, draft: Model): Model {
         if (Math.abs(side - line) > 0.03 || over[1] < 0.05 || over[0] > w.depth - 0.05) continue
         const key = Math.abs(w.u.x) > 0.5 ? (w.u.x > 0 ? 'minX' : 'maxX') : w.u.z > 0 ? 'minZ' : 'maxZ'
         const along = (p: Vec2): Vec2 => (Math.abs(dot2(p, w.u) - line) < 0.15 ? add2(p, w.u, by) : p)
-        out = put(out, 'balconies', { ...now, footprint: { ...now.footprint, [key]: now.footprint[key] + by * (w.u.x + w.u.z) } })
+        const footprint = { ...now.footprint, [key]: now.footprint[key] + by * (w.u.x + w.u.z) }
+        out = put(out, 'balconies', now.outline ? balconyOf(now, now.outline.map((p) => (Math.abs(dot2(p, w.u) - side) < 0.02 ? add2(p, w.u, by) : p))) : { ...now, footprint })
         out = put(out, 'railings', ...out.railings.filter((r) => r.hostId === b.id).map((r) => ({ ...r, start: along(r.start), end: along(r.end), ...(r.path ? { path: r.path.map(along) } : {}) })))
       }
       // a finish on the wall behind the frame that began at the leg begins at the leg

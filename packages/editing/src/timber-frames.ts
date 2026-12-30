@@ -87,14 +87,15 @@ const spacingOf = (f: Frame): number | null => {
 
 /** The four sides: which number moves each, and which way out is. */
 const sidesOf = (f: Frame): Array<{ key: string; out: Vec2; along: 't' | 's'; end: 0 | 1 }> => {
-  const name = (o: Vec2, plain: string): string => (o.x > 1 - 1e-6 ? 'edgeMaxX' : o.x < -1 + 1e-6 ? 'edgeMinX' : o.z > 1 - 1e-6 ? 'edgeMaxZ' : o.z < -1 + 1e-6 ? 'edgeMinZ' : plain)
+  // the sides are called by the way of the house they are nearest to, however the frame is turned
+  const wide = Math.abs(f.u.x) >= Math.abs(f.u.z)
+  const name = (o: Vec2, along: boolean): string => (along === wide ? (o.x > 0 ? 'edgeMaxX' : 'edgeMinX') : o.z > 0 ? 'edgeMaxZ' : 'edgeMinZ')
   const back = (v: Vec2): Vec2 => ({ x: v.x === 0 ? 0 : -v.x, z: v.z === 0 ? 0 : -v.z })
-  const square = name(f.u, '') !== ''
   return [
-    ...(square ? [{ key: name(back(f.u), ''), out: back(f.u), along: 't' as const, end: 0 as const }] : []),
-    { key: name(f.u, 'width'), out: f.u, along: 't', end: 1 },
-    ...(f.wall === null && square ? [{ key: name(back(f.n), ''), out: back(f.n), along: 's' as const, end: 0 as const }] : []),
-    { key: name(f.n, 'depth'), out: f.n, along: 's', end: 1 },
+    { key: name(back(f.u), true), out: back(f.u), along: 't' as const, end: 0 as const },
+    { key: name(f.u, true), out: f.u, along: 't', end: 1 },
+    ...(f.wall === null ? [{ key: name(back(f.n), false), out: back(f.n), along: 's' as const, end: 0 as const }] : []),
+    { key: name(f.n, false), out: f.n, along: 's', end: 1 },
   ]
 }
 
@@ -205,6 +206,45 @@ function offWall(m: Model, f: Frame): boolean {
   })
 }
 
+/** How far it is turned from lying along the house, degrees. */
+const turnOf = (f: Frame): number => {
+  const a = (Math.atan2(f.u.z, f.u.x) * 180) / Math.PI
+  return Math.round((a - Math.round(a / 90) * 90) * 10) / 10
+}
+
+/** The frame turned about its middle: its posts go to the ground where they come to stand. */
+function turned(m: Model, f: Frame, by: number): Model {
+  const [c, s] = [Math.cos((by * Math.PI) / 180), Math.sin((by * Math.PI) / 180)]
+  const mid = add2({ x: f.u.x * ((f.t[0] + f.t[1]) / 2), z: f.u.z * ((f.t[0] + f.t[1]) / 2) }, f.n, (f.s[0] + f.s[1]) / 2)
+  const to = (p: Vec3): Vec3 => { const d = sub2(flat(p), mid); return { x: r6(mid.x + d.x * c - d.z * s), y: p.y, z: r6(mid.z + d.x * s + d.z * c) } }
+  const posts = f.posts.map((p) => {
+    const next = { ...p, start: to(p.start), end: to(p.end) }
+    const low = p.start.y <= p.end.y ? 'start' : 'end'
+    const head = Math.max(p.start.y, p.end.y) - 0.5
+    return Math.abs(groundAt(m, flat(p.start), head) - footOf(p)) < 0.03 ? { ...next, [low]: { ...next[low], y: groundAt(m, flat(next.start), head) } } : next
+  })
+  return put(m, 'linearSolids', ...posts, ...[...f.rows, ...f.cross, ...f.rafters].map((x) => ({ ...x, start: to(x.start), end: to(x.end) })))
+}
+
+/** A frame that hung on its wall, taken away from it: it stands by itself, on posts of its own where the wall held it. */
+function loosened(m: Model, f: Frame, out: number): Model {
+  const to = (p: Vec3): Vec3 => ({ x: r6(p.x + f.n.x * out), y: p.y, z: r6(p.z + f.n.z * out) })
+  const free = [...f.posts, ...f.rows, ...f.cross, ...f.rafters].map((s): LinearSolid => { const { hostId: _, ...bare } = s; return { ...bare, start: to(s.start), end: to(s.end) } })
+  const back = f.rows.reduce((p, q) => (dot2(flat(q.start), f.n) < dot2(flat(p.start), f.n) ? q : p))
+  const d = dot2(flat(back.start), f.n)
+  const outer = Math.max(...f.posts.map((p) => dot2(flat(p.start), f.n)))
+  let next = put(m, 'linearSolids', ...free)
+  const posts = f.posts.filter((p) => dot2(flat(p.start), f.n) > outer - 0.05).map((p, i): LinearSolid => {
+    const { hostId: _, ...bare } = p
+    const q = add2(flat(p.start), f.n, d + out - dot2(flat(p.start), f.n))
+    const head = Math.max(p.start.y, p.end.y)
+    const at = (v: Vec3): Vec3 => ({ x: r6(q.x), y: v.y === head ? head : groundAt(m, q, head - 0.5), z: r6(q.z) })
+    return { ...bare, id: freshId(m, 'linearSolid', `frame-back-${i}`), start: at(p.start), end: at(p.end) }
+  })
+  next = put(next, 'linearSolids', ...posts)
+  return { ...next, assemblies: next.assemblies.map((a) => (a.id === f.a.id ? { ...f.a, hostIds: [], postIds: [...f.a.postIds, ...posts.map((p) => p.id)] } : a)) }
+}
+
 const whole = (before: Model, was: Frame | null, draft: Model, id: string, more: { select?: string } = {}): EditResult => {
   const f = frameOf(draft, id)
   if (!f) return refuse('INVALID_MODEL', id)
@@ -249,16 +289,27 @@ export const TIMBER_FRAME_EDITOR = editorOf({
     const slide = f.wall === null ? (['x', 'z'] as const) : Math.abs(f.u.x) > 1 - 1e-6 ? (['x'] as const) : Math.abs(f.u.z) > 1 - 1e-6 ? (['z'] as const) : []
     for (const k of slide) numbers.push({ key: k, group: 'PLACE', type: 'LENGTH', value: mid[k], lo: mid[k] - 12, hi: mid[k] + 12 })
     if (slide.length === 0) numbers.push({ key: 'offset', group: 'PLACE', type: 'LENGTH', value: 0, lo: -12, hi: 12 })
-    handles.push({ key: 'move', shape: 'MOVE', at: at3(mid, f.top), axes: slide.length === 0 ? [{ param: 'offset', axis: at3(f.u, 0) }] : slide.map((k) => ({ param: k, axis: { x: k === 'x' ? 1 : 0, y: 0, z: k === 'z' ? 1 : 0 }, lines: lines[k] })) })
+    // off its wall it stands by itself, and turns
+    if (f.wall) numbers.push({ key: 'push', group: 'PLACE', type: 'LENGTH', value: 0, lo: 0, hi: 6, sure: true })
+    else numbers.push({ key: 'rotation', group: 'PLACE', type: 'ANGLE', value: turnOf(f), lo: turnOf(f) - 90, hi: turnOf(f) + 90, step: 1, snaps: [{ value: 0, code: 'RIGHT_ANGLE' }] })
+    handles.push({ key: 'move', shape: 'MOVE', at: at3(mid, f.top), axes: [...(slide.length === 0 ? [{ param: 'offset', axis: at3(f.u, 0) }] : slide.map((k) => ({ param: k, axis: { x: k === 'x' ? 1 : 0, y: 0, z: k === 'z' ? 1 : 0 }, lines: lines[k] }))), ...(f.wall ? [{ param: 'push', axis: at3(f.n, 0) }] : [])] })
+    if (!f.wall) handles.push({ key: 'turn', shape: 'TURN', at: at3(mid, f.top), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 }, perMetre: 1 }] })
     handles.push({ key: 'top', shape: 'TOP', at: at3(at((f.t[0] + f.t[1]) / 2, f.s[1]), f.top), axes: [{ param: 'height', axis: UP, lines: { edges: [at3(mid, f.top)] } }] })
     return { kind: 'TIMBER_FRAME', name: f.a.name ?? null, numbers, others: lookParams(m, f.rows[0].materialId, FINISHES), handles, actions: ['REMOVE', 'DUPLICATE'], additions: [], skip: [f.a.id, ...membersOf(f)], levelId, ...(f.wall ? { plane: { at: at3(mid, y), n: at3(f.n, 0), within: (f.s[1] - f.s[0]) / 2 + 1 } } : {}), tapes: { clear: clearAround(m, levelId, box, new Set(f.wall ? [f.wall] : [])), moves: slide.map((k) => ({ param: k, axis: { x: k === 'x' ? 1 : 0, z: k === 'z' ? 1 : 0 } })) } }
   },
   apply(m, id, values) {
     const f = frameOf(m, id)
     if (!f) return refuse('NOT_EDITABLE', id)
-    const next = changed(m, f, values)
+    let next = changed(m, f, values)
     if ('ok' in next) return next
-    const now = frameOf(next, f.a.id)
+    let now = frameOf(next, f.a.id)
+    if (now?.wall && typeof values.push === 'number' && values.push > 0.005) next = loosened(next, now, values.push)
+    now = frameOf(next, f.a.id)
+    if (now && typeof values.rotation === 'number' && Math.abs(values.rotation - turnOf(now)) > 0.05) {
+      if (now.wall) return refuse('NOT_EDITABLE', now.wall)
+      next = turned(next, now, values.rotation - turnOf(now))
+      now = frameOf(next, f.a.id)
+    }
     return whole(m, f, now ? paint(next, 'linearSolids', membersOf(now), values) : next, f.a.id)
   },
   remove(m, id) {

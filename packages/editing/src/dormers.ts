@@ -289,10 +289,13 @@ function apply(m: Model, id: string, values: Values): EditResult {
   const n = numbersOf(spec, f)
   let out = m
   const shape = (values.roofShape as DormerSpec['type'] | undefined) ?? spec.type
-  if (['offset', 'push', 'width', 'height', 'overhang', 'pitch', 'roofShape'].some((k) => k in values)) {
-    const width = num(values, 'width', n.width)
-    // widened about its middle, unless it is told where to begin
-    const offset = num(values, 'offset', n.offset - (width - n.width) / 2)
+  if (['offset', 'offsetStart', 'offsetEnd', 'push', 'width', 'height', 'overhang', 'pitch', 'roofShape'].some((k) => k in values)) {
+    // each side by itself, or widened about its middle, unless it is told where to begin
+    const [start, end] = [num(values, 'offsetStart', 0), num(values, 'offsetEnd', 0)]
+    const even = num(values, 'width', n.width)
+    const width = even + start + end
+    if (width < 0.8 - 1e-9 && width < n.width) return refuse('TOO_SMALL', id)
+    const offset = num(values, 'offset', n.offset - (even - n.width) / 2) - start
     let pitch = num(values, 'pitch', n.pitch ?? 40)
     if (shape !== spec.type && !('pitch' in values)) pitch = shape === 'SHED' ? Math.max(5, spec.host.pitchDeg * 0.35) : 40
     const next = specFrom(spec, f, { offset, push: num(values, 'push', n.push), width, height: num(values, 'height', n.height), overhang: num(values, 'overhang', n.overhang), pitch }, shape)
@@ -335,8 +338,8 @@ export const DORMER_EDITOR = editorOf({
           { param: 'push', axis: { x: -f.d.x, y: 0, z: -f.d.z }, lines: { edges: [at3(lower, y)] } },
         ],
       },
-      { key: 'left', shape: 'SIDE', at: at3(side(-1), y + n.height / 2), axes: [{ param: 'width', axis: at3({ x: -f.u.x, z: -f.u.z }, 0), perMetre: 2, lines: { edges: [at3(side(-1), y)] } }] },
-      { key: 'right', shape: 'SIDE', at: at3(side(1), y + n.height / 2), axes: [{ param: 'width', axis: at3(f.u, 0), perMetre: 2, lines: { edges: [at3(side(1), y)] } }] },
+      { key: 'left', shape: 'SIDE', at: at3(side(-1), y + n.height / 2), axes: [{ param: 'offsetStart', axis: at3({ x: -f.u.x, z: -f.u.z }, 0), lines: { edges: [at3(side(-1), y)] } }] },
+      { key: 'right', shape: 'SIDE', at: at3(side(1), y + n.height / 2), axes: [{ param: 'offsetEnd', axis: at3(f.u, 0), lines: { edges: [at3(side(1), y)] } }] },
       { key: 'top', shape: 'TOP', at: at3(lower, ridge), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 }, lines: { edges: [at3(lower, spec.ridgeY ?? spec.eaveY)] } }] },
     ]
     return {
@@ -347,6 +350,7 @@ export const DORMER_EDITOR = editorOf({
         { key: 'height', group: 'SIZE', type: 'LENGTH', value: n.height, lo: 0.3, hi: 4, snaps: sizes('height') },
         { key: 'offset', group: 'PLACE', type: 'LENGTH', value: n.offset, lo: 0, hi: span - n.width, snaps: alignments(m, d, host, f, n.width) },
         { key: 'push', group: 'PLACE', type: 'LENGTH', value: n.push, lo: 0, hi: 12, snaps: sizes('push') },
+        ...(['offsetStart', 'offsetEnd'] as const).map((key) => ({ key, group: 'PLACE' as const, type: 'LENGTH' as const, value: 0, lo: Math.min(0, 0.8 - n.width), hi: Math.max(0, key === 'offsetStart' ? n.offset : span - n.width - n.offset) })),
         ...(n.pitch !== undefined ? [{ key: 'pitch', group: 'SHAPE' as const, type: 'ANGLE' as const, value: n.pitch, lo: spec.type === 'SHED' ? 3 : 15, hi: spec.type === 'SHED' ? host.pitchDeg - 1 : 65 }] : []),
         { key: 'overhang', group: 'SHAPE', type: 'LENGTH', value: n.overhang, lo: 0, hi: 1 },
       ],

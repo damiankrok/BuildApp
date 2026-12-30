@@ -2,10 +2,12 @@
  * A floor outside the house — a terrace, a balcony, a landing — as an outline with sides that are free or stand against
  * something, and what is fixed to it: railings along its edges, steps at them.
  */
-import { polygonIsSimple, rectToPolygon, type Balcony, type Platform, type Railing, type Terrace, type Vec2 } from '@buildapp/model'
+import { floorCorners, floorEdge, polygonBounds, polygonIsSimple, rectToPolygon, type Balcony, type Platform, type Railing, type Terrace, type Vec2 } from '@buildapp/model'
 import type { Refusal } from './editor.js'
+import { cutOut, follow, matched, near, roundedWith, sameLine, sharpened, type Seam } from './floor-lines.js'
+import { freshId } from './ids.js'
 import { wallNormal } from './roof-net.js'
-import { add2, at3, dot2, elevationOf, len2, put, sub2, unit2, type Description, type HandleSpec, type Model, type NumberSpec } from './roof-kit.js'
+import { add2, at3, dot2, elevationOf, len2, put, r6, sub2, unit2, type Description, type HandleSpec, type Model, type NumberSpec } from './roof-kit.js'
 
 export type SideKey = 'edgeMinX' | 'edgeMaxX' | 'edgeMinZ' | 'edgeMaxZ'
 export const SIDES: ReadonlyArray<{ key: SideKey; out: Vec2 }> = [
@@ -26,7 +28,7 @@ export function floorOf(m: Model, id: string): Floor | null {
   const p = m.platforms.find((x) => x.id === id)
   if (p) return { is: 'platforms', o: p, outline: p.polygon, top: elevationOf(m, p.levelId) + p.topOffset }
   const b = m.balconies.find((x) => x.id === id)
-  return b ? { is: 'balconies', o: b, outline: rectToPolygon(b.footprint), top: elevationOf(m, b.levelId) + b.topOffset } : null
+  return b ? { is: 'balconies', o: b, outline: floorCorners(b), top: elevationOf(m, b.levelId) + b.topOffset } : null
 }
 
 export const reachOf = (outline: readonly Vec2[], out: Vec2): number => Math.max(...outline.map((p) => dot2(p, out)))
@@ -65,6 +67,9 @@ export function solidAt(m: Model, p: Vec2, y: number): string | null {
 /** The height at which a floor meets what stands beside it. */
 const level = (f: Floor): number => (f.is === 'balconies' ? f.top - Math.min(f.o.thickness, 0.2) / 2 : f.top + 0.05)
 
+/** Does a wall the floor cannot pass stand at this point? The leg of a frame or a pillar stands on a floor at the ground, and holds none of its edges. */
+export const heldAt = (m: Model, f: Floor, p: Vec2): boolean => { const w = solidAt(m, p, level(f)); return w !== null && (f.is === 'balconies' || !standsFree(m, w)) }
+
 /** The sides that can be moved: those with nothing standing right behind them. */
 export function freeSides(m: Model, f: Floor): Array<{ key: SideKey; out: Vec2; mid: Vec2; length: number }> {
   return SIDES.flatMap((s) => {
@@ -79,6 +84,36 @@ export function freeSides(m: Model, f: Floor): Array<{ key: SideKey; out: Vec2; 
     }
     return behind > of * 0.25 ? [] : [{ ...s, mid: add2(longest.a, sub2(longest.b, longest.a), 0.5), length: len2(sub2(longest.b, longest.a)) }]
   })
+}
+
+export type Edge = { i: number; a: Vec2; b: Vec2; out: Vec2; free: boolean }
+
+/** The edges of an outline with the way out of each. */
+function edgesBare(f: { outline: readonly Vec2[] }): Edge[] {
+  const n = f.outline.length
+  const turn = Math.sign(f.outline.reduce((s, p, i) => s + p.x * f.outline[(i + 1) % n].z - f.outline[(i + 1) % n].x * p.z, 0)) || 1
+  return f.outline.map((a, i) => {
+    const b = f.outline[(i + 1) % n]
+    const u = unit2(sub2(b, a))
+    return { i, a, b, out: turn > 0 ? { x: u.z, z: -u.x } : { x: -u.z, z: u.x }, free: true }
+  })
+}
+
+/** The same, told which of them have nothing standing right behind them. `held`: nothing that holds them there. */
+export function edgesOf(m: Model, f: Floor, held = false): Edge[] {
+  return edgesBare(f).map((e) => {
+    let behind = 0
+    for (let k = 1; k < 10; k++) {
+      const p = add2(add2(e.a, sub2(e.b, e.a), k / 10), e.out, 0.04)
+      if (held ? heldAt(m, f, p) : solidAt(m, p, level(f)) !== null) behind++
+    }
+    return { ...e, free: behind < 3 }
+  })
+}
+
+const away = (p: Vec2, e: Edge): number => {
+  const [u, L] = [unit2(sub2(e.b, e.a)), len2(sub2(e.b, e.a))]
+  return len2(sub2(p, add2(e.a, u, Math.max(0, Math.min(L, dot2(sub2(p, e.a), u))))))
 }
 
 /** The outline with one side [by] metres further out. */
@@ -116,35 +151,165 @@ export function runsInto(m: Model, f: Floor, outline: readonly Vec2[], own: read
   return null
 }
 
+/** A balcony of this outline: a rectangle is said as one, anything else by its corners. */
+export function balconyOf(b: Balcony, outline: readonly Vec2[]): Balcony {
+  const { outline: _o, cornerRadii: _r, ...rest } = b
+  const footprint = polygonBounds(outline)
+  const box = outline.length === 4 && outline.every((p) => (Math.abs(p.x - footprint.minX) < 1e-6 || Math.abs(p.x - footprint.maxX) < 1e-6) && (Math.abs(p.z - footprint.minZ) < 1e-6 || Math.abs(p.z - footprint.maxZ) < 1e-6))
+  return { ...rest, footprint, ...(box ? {} : { outline: outline.map((p) => ({ x: r6(p.x), z: r6(p.z) })) }) }
+}
+
+/** How round the free corners of a floor are: all of them alike. */
+export const roundingOf = (f: Floor): number => Math.max(0, ...(f.o.cornerRadii ?? []))
+
+/** The floor with its free corners round by so much. */
+export function roundedOff(m: Model, f: Floor, radius: number): Model {
+  const free = edgesOf(m, f).map((e) => e.free)
+  const n = f.outline.length
+  const radii = f.outline.map((_, i) => (free[i] && free[(i + n - 1) % n] ? r6(radius) : 0))
+  const some = radius > 1e-6 && radii.some((r) => r > 0)
+  // the corners the radii are said of are the ones of the outline, in its order
+  const corners = f.is === 'balconies' && some ? { outline: f.outline.map((p) => ({ x: r6(p.x), z: r6(p.z) })) } : {}
+  const { cornerRadii: _, ...bare } = f.o
+  const next = { ...(f.is === 'balconies' && !some ? balconyOf(f.o, f.outline) : bare), ...corners, ...(some ? { cornerRadii: radii } : {}) }
+  return put(m, f.is, next as typeof f.o)
+}
+
 /** The floor with another outline and top, and what is fixed to its edges with it: railings and steps move with their edge. */
-export function refloor(m: Model, f: Floor, outline: Vec2[], top = f.top): { model: Model } | { refusal: Refusal } {
-  if (!polygonIsSimple(outline)) return { refusal: { code: 'TOO_SMALL', target: f.o.id } }
+export function refloor(m: Model, f: Floor, asked: Vec2[], top = f.top, rounding = roundingOf(f)): { model: Model } | { refusal: Refusal } {
+  if (!polygonIsSimple(asked)) return { refusal: { code: 'TOO_SMALL', target: f.o.id } }
+  const outline = matched(f.outline, asked)
   const hit = runsInto(m, f, outline)
   if (hit) return { refusal: hit }
   const dy = top - f.top
-  // each side by how much it went out
-  const moves = SIDES.map((s) => ({ out: s.out, was: reachOf(f.outline, s.out), by: reachOf(outline, s.out) - reachOf(f.outline, s.out) })).filter((s) => Math.abs(s.by) > 1e-9)
-  const goes = (p: Vec2, reach: number): Vec2 => moves.reduce((q, s) => { const back = s.was - dot2(p, s.out); return back < reach && back > -0.2 ? add2(q, s.out, s.by) : q }, p)
   let out = m
-  if (f.is === 'balconies') {
-    const xs = outline.map((p) => p.x)
-    const zs = outline.map((p) => p.z)
-    out = put(out, 'balconies', { ...f.o, footprint: { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }, topOffset: f.o.topOffset + dy })
-  } else if (f.is === 'terraces') out = put(out, 'terraces', { ...f.o, polygon: outline, topOffset: f.o.topOffset + dy, thickness: f.o.thickness + dy })
+  if (f.is === 'balconies') out = put(out, 'balconies', { ...balconyOf(f.o, outline), topOffset: f.o.topOffset + dy })
+  else if (f.is === 'terraces') out = put(out, 'terraces', { ...f.o, polygon: outline, topOffset: f.o.topOffset + dy, thickness: f.o.thickness + dy })
   else out = put(out, 'platforms', { ...f.o, polygon: outline, topOffset: f.o.topOffset + dy, thickness: f.o.thickness + dy })
-  out = put(
-    out,
-    'railings',
-    ...m.railings.filter((r) => r.hostId === f.o.id).map((r): Railing => ({ ...r, start: goes(r.start, 0.12), end: goes(r.end, 0.12), ...(r.path ? { path: r.path.map((p) => goes(p, 0.12)) } : {}), baseOffset: r.baseOffset + dy })),
-  )
-  // steps up to an edge stay at that edge
+  if (rounding > 0 || f.o.cornerRadii) out = roundedOff(out, floorOf(out, f.o.id) as Floor, rounding)
+  out = railingsAlong(m, out, f, dy)
+  if (!out.stepRuns.some((s) => fixed(f, s))) return { model: out }
+  // steps up to an edge stay at that edge, square to it
+  const goes = follow(f.outline, outline, 0.1)
   for (const s of m.stepRuns) {
+    const e = fixed(f, s)
+    if (!e) continue
+    const [a, b] = [outline[e.i], outline[(e.i + 1) % outline.length]]
+    const [u0, u1] = [unit2(sub2(e.b, e.a)), unit2(sub2(b, a))]
+    const [c, k] = [dot2(u0, u1), u0.x * u1.z - u0.z * u1.x]
+    const turned = (d: Vec2): Vec2 => ({ x: d.x * c - d.z * k, z: d.x * k + d.z * c })
     const end = add2(s.start, s.direction, s.steps * s.going)
-    const at = moves.find((k) => dot2(s.direction, k.out) < -0.99 && Math.abs(dot2(end, k.out) - k.was) < 0.1)
-    if (at) out = put(out, 'stepRuns', { ...s, start: add2(s.start, at.out, at.by) })
+    if (outline.length !== f.outline.length) return { refusal: { code: 'HOLDS_OTHERS', target: s.id } }
+    const at = goes(end)
+    const direction = Math.abs(k) < 1e-6 ? s.direction : unit2(turned(s.direction))
+    out = put(out, 'stepRuns', { ...s, direction, start: add2(at, direction, -s.steps * s.going) })
   }
   return { model: out }
 }
+
+/** The edge steps lead up to, when they do. */
+function fixed(f: Floor, s: Model['stepRuns'][number]): Edge | null {
+  const end = add2(s.start, s.direction, s.steps * s.going)
+  return edgesBare(f).find((e) => dot2(s.direction, e.out) < -0.99 && Math.abs(dot2(sub2(end, e.a), e.out)) < 0.1 && near(end, e.a, e.b, 0.12)) ?? null
+}
+
+/** The other surfaces one can stand on, with their edges: floors outside the house, and flat roofs. */
+export function surfacesBeside(m: Model, f: Floor): Array<{ kind: 'SLAB' | 'ROOF'; id: string; top: number; edges: Edge[] }> {
+  return [
+    ...[...m.terraces, ...m.platforms, ...m.balconies].flatMap((o) => {
+      const g = o.id === f.o.id ? null : floorOf(m, o.id)
+      return g ? [{ kind: 'SLAB' as const, id: o.id, top: g.top, edges: edgesBare(g) }] : []
+    }),
+    ...m.roofs.filter((r) => r.kind === 'FLAT').map((r) => {
+      const y = elevationOf(m, r.levelId) + r.eaveOffset
+      const band = r.edgeMembers?.fascia
+      return { kind: 'ROOF' as const, id: r.id, top: r6(Math.max(y, band ? y + band.topOffset : y)), edges: edgesBare({ outline: rectToPolygon(r.footprint) }) }
+    }),
+  ]
+}
+
+/** Another surface's edge right at one of this floor's, both at one height: there one goes from the one to the other. */
+export function seamsOf(m: Model, f: Floor): Seam[] {
+  const mine = edgesBare(f)
+  return surfacesBeside(m, f).flatMap((g) => {
+    if (Math.abs(g.top - f.top) > 0.03) return []
+    return g.edges.flatMap((e) => mine.flatMap((k): Seam[] => {
+      if (dot2(e.out, k.out) > -0.996 || Math.abs(dot2(sub2(e.a, k.a), k.out)) > 0.03) return []
+      const u = unit2(sub2(k.b, k.a))
+      const [s0, s1] = [dot2(sub2(e.a, k.a), u), dot2(sub2(e.b, k.a), u)]
+      const [from, to] = [Math.max(0, Math.min(s0, s1)), Math.min(len2(sub2(k.b, k.a)), Math.max(s0, s1))]
+      return to - from < 0.3 ? [] : [{ id: g.id, a: add2(k.a, u, from), b: add2(k.a, u, to) }]
+    }))
+  })
+}
+
+/** The lines a floor is railed along: its free edges, open where another floor goes on from it. */
+export function railLines(m: Model, f: Floor, inset?: number): Vec2[][] {
+  const line = railLine(m, f, inset)
+  return line ? cutOut(line, seamsOf(m, f)) : []
+}
+
+const pathOf = (r: Railing): Vec2[] => (r.path && r.path.length > 1 ? r.path : [r.start, r.end])
+const railedBy = (r: Railing, line: readonly Vec2[]): Railing => {
+  const { path, ...rest } = r
+  return { ...rest, start: line[0], end: line[line.length - 1], ...(line.length > 2 || (path && path.length === line.length) ? { path: [...line] } : {}) }
+}
+
+/** The railings of a floor whose outline changed, and of the floors that meet it now or met it before. */
+function railingsAlong(before: Model, draft: Model, f: Floor, dy: number): Model {
+  let out = draft
+  const now = floorOf(draft, f.o.id) as Floor
+  const met = new Set([...seamsOf(before, f), ...seamsOf(draft, now)].map((s) => s.id))
+  for (const id of [f.o.id, ...met]) {
+    const own = before.railings.filter((r) => r.hostId === id)
+    const [was, is] = [floorOf(before, id), floorOf(draft, id)]
+    if (own.length === 0 || !was || !is) continue
+    const lift = id === f.o.id ? dy : 0
+    const inset = insetOf(was, own[0])
+    const [had, has] = [railLines(before, was, inset), railLines(draft, is, inset)]
+    // railed all along as a floor is: it goes on being so, whatever shape it has now
+    const same = !was.o.cornerRadii && !is.o.cornerRadii && was.outline.length === is.outline.length && had.length === has.length && had.every((l, i) => l.length === has[i].length)
+    if (!same && own.length === had.length && own.every((r) => had.some((l) => sameLine(l, pathOf(r))))) {
+      const [first, ...more] = own
+      const made = has.map((l, i) => ({ ...railedBy(own[i] ?? { ...first, id: '' }, l), baseOffset: first.baseOffset + lift }))
+      for (const r of made) { const named = r.id === '' ? { ...r, id: freshId(out, 'railing') } : r; out = put(out, 'railings', named); if (r.id === '') out = railingNamed(out, id, named.id) }
+      const spare = more.filter((r) => !made.some((x) => x.id === r.id)).map((r) => r.id)
+      out = spare.length > 0 ? withoutThem(out, spare) : out
+      continue
+    }
+    // railed in a way of its own: each piece stays at the edge it stood at, and opens where another floor meets it
+    const goes = id === f.o.id ? follow(was.outline, is.outline, 0.13) : (p: Vec2) => p
+    const seams = seamsOf(draft, is)
+    const bends = id === f.o.id && Boolean(was.o.cornerRadii || is.o.cornerRadii)
+    const lines = own.map((r) => ({ r, line: (bends ? sharpened(pathOf(r)) : pathOf(r)).map(goes) }))
+    const kept = bends ? roundedWith(is.outline, is.o.cornerRadii ?? [], lines) : lines
+    out = withoutThem(out, own.filter((r) => !kept.some((k) => k.r === r)).map((r) => r.id))
+    for (const { r, line } of kept) {
+      const [one, ...others] = cutOut(line, seams)
+      if (!one) { out = withoutThem(out, [r.id]); continue }
+      out = put(out, 'railings', { ...railedBy(r, one), baseOffset: r.baseOffset + lift })
+      for (const l of others) { const made = freshId(out, 'railing'); out = railingNamed(put(out, 'railings', { ...railedBy(r, l), id: made, baseOffset: r.baseOffset + lift }), id, made) }
+    }
+  }
+  return out
+}
+
+/** How far in from the edge a railing stands. */
+function insetOf(f: Floor, r: Railing): number {
+  const p = pathOf(r)
+  const mid = add2(p[0], sub2(p[1], p[0]), 0.5)
+  const d = Math.min(...edgesBare(f).filter((e) => near(mid, e.a, e.b, 0.3)).map((e) => Math.abs(dot2(sub2(mid, e.a), e.out))))
+  return d < 0.2 ? r6(d) : 0.05
+}
+
+const railingNamed = (m: Model, host: string, id: string): Model => ({ ...m, assemblies: m.assemblies.map((a) => ((a.kind === 'BALCONY' || a.kind === 'TERRACE' || a.kind === 'LOGGIA') && a.platformId === host ? { ...a, railingIds: [...a.railingIds, id] } : a)) })
+const withoutThem = (m: Model, ids: readonly string[]): Model => (ids.length === 0 ? m : {
+  ...m,
+  railings: m.railings.filter((r) => !ids.includes(r.id)),
+  relationships: m.relationships.filter((r) => !ids.includes(r.from) && !ids.includes(r.to)),
+  constraints: m.constraints.map((c) => ({ ...c, targetIds: c.targetIds.filter((t) => !ids.includes(t)) })).filter((c) => c.targetIds.length > 0),
+  assemblies: m.assemblies.map((a) => ('railingIds' in a && a.railingIds.some((x) => ids.includes(x)) ? { ...a, railingIds: a.railingIds.filter((x) => !ids.includes(x)) } : a)),
+})
 
 /** The numbers and handles of a floor's free sides: each side's number is how far it is from the side across from it. */
 export function sideControls(m: Model, f: Floor, least = 0.3): { numbers: NumberSpec[]; handles: HandleSpec[]; sides: ReturnType<typeof freeSides>; plane?: Description['plane'] } {
@@ -170,10 +335,6 @@ export function sideControls(m: Model, f: Floor, least = 0.3): { numbers: Number
   const outward = WAYS.filter((w) => !ways.includes(w)).flatMap((w) => sides.filter((s) => (w.of as readonly string[]).includes(s.key)))
   for (const w of ways) numbers.push({ key: w.key, group: 'PLACE', type: 'LENGTH', value: 0, lo: -15, hi: 15 })
   if (ways.length + outward.length > 0) handles.push({ key: 'move', shape: 'MOVE', at: at3(middle, f.top), axes: [...ways.map((w) => ({ param: w.key, axis: at3(w.along, 0), lines: { edges: sides.filter((s) => Math.abs(dot2(s.out, w.along)) > 0.5).flatMap((s) => line(s).edges), middle: at3(middle, f.top) } })), ...outward.map((s) => ({ param: s.key, axis: at3(s.out, 0), lines: line(s) }))] })
-  f.outline.forEach((p, i) => {
-    const mine = sides.filter((s) => Math.abs(dot2(p, s.out) - reachOf(f.outline, s.out)) < 1e-3)
-    if (mine.length === 2) handles.push({ key: `corner-${i + 1}`, shape: 'CORNER', at: at3(p, f.top), axes: mine.map((s) => ({ param: s.key, axis: at3(s.out, 0), lines: line(s) })) })
-  })
   return { numbers, handles, sides, ...(plane ? { plane } : {}) }
 }
 
@@ -204,15 +365,14 @@ export function outlineFrom(f: Floor, values: Record<string, unknown>): Vec2[] {
  * is free. A floor free all round is railed on three sides: the way on to it stays open.
  */
 export function railLine(m: Model, f: Floor, inset = 0.05): Vec2[] | null {
-  const n = f.outline.length
-  const turn = Math.sign(f.outline.reduce((s, p, i) => s + p.x * f.outline[(i + 1) % n].z - f.outline[(i + 1) % n].x * p.z, 0)) || 1
-  const edges = f.outline.map((a, i) => {
-    const b = f.outline[(i + 1) % n]
-    const u = unit2(sub2(b, a))
-    const out = turn > 0 ? { x: u.z, z: -u.x } : { x: -u.z, z: u.x }
-    let behind = 0
-    for (let k = 1; k < 10; k++) if (solidAt(m, add2(add2(a, sub2(b, a), k / 10), out, 0.04), level(f))) behind++
-    return { a, b, out, free: behind < 3 }
+  // a round corner is railed round: what is free is asked of its sides, the line follows its edge
+  const sides = edgesOf(m, f)
+  const line = floorEdge(f.o)
+  const n = line.length
+  const edges = n === sides.length ? sides : edgesBare({ outline: line }).map((e) => {
+    const mid = add2(e.a, sub2(e.b, e.a), 0.5)
+    const own = [...sides].sort((p, q) => away(mid, p) - away(mid, q))[0]
+    return { ...e, free: away(mid, own) > 1e-3 || own.free }
   })
   if (!edges.some((e) => e.free)) return null
   let first = edges.findIndex((e, i) => e.free && !edges[(i + n - 1) % n].free)
@@ -224,13 +384,27 @@ export function railLine(m: Model, f: Floor, inset = 0.05): Vec2[] | null {
     count = n - 1
   } else while (count < n && edges[(first + count) % n].free) count++
   const run = Array.from({ length: count }, (_, k) => edges[(first + k) % n])
-  const line: Vec2[] = []
+  const rail: Vec2[] = []
   run.forEach((e, k) => {
     const prev = k > 0 ? run[k - 1] : null
-    line.push(prev ? add2(add2(e.a, e.out, -inset), prev.out, -inset) : add2(e.a, e.out, -inset))
+    rail.push(prev ? cornerIn(prev, e, inset) : endIn(e, edges[(first + n - 1) % n], 'a', inset))
   })
   const last = run[run.length - 1]
-  line.push(add2(last.b, last.out, -inset))
-  return line
+  rail.push(endIn(last, edges[(first + count) % n], 'b', inset))
+  return rail
+}
+
+/** Where the lines so far in from two edges that meet cross. */
+function cornerIn(p: Edge, q: Edge, inset: number): Vec2 {
+  const k = 1 + dot2(p.out, q.out)
+  return k < 0.05 ? add2(q.a, q.out, -inset) : add2(add2(q.a, q.out, -inset / k), p.out, -inset / k)
+}
+
+/** The end of a railing at the wall an edge ends on: on the wall's face, whichever way the edge runs to it. */
+function endIn(e: Edge, next: Edge, at: 'a' | 'b', inset: number): Vec2 {
+  const p = add2(e[at], e.out, -inset)
+  const u = unit2(sub2(e.b, e.a))
+  const k = dot2(u, next.out)
+  return next.free || Math.abs(k) < 0.2 ? p : add2(p, u, -dot2(sub2(p, e[at]), next.out) / k)
 }
 

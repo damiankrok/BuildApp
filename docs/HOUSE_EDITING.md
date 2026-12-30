@@ -120,8 +120,8 @@ The sweep `packages/editing/test/every-object-*.test.ts` tries every object of e
 - `overhang…` runs the rafters on down their slope. `pitch` and `ridgeHeight` stretch the roof up from the walls: nothing
   moves in plan, so hips, valleys and dormers stay where they are. `eaveHeight` lifts all of it and the walls under it.
 - A dormer is laid out again from its few numbers under its own ids; its window keeps its share of the front.
-- A floor's edges (`edgeMinX` …) are each as far from the side across as the number says; a side against a wall is the
-  wall's and has none. Railings, steps and columns at an edge go with it.
+- A floor's straight edges (`edgeMinX` …) are each as far from the side across as the number says, its other edges go square to
+  themselves (`edge-n`); a side against a wall is the wall's and has none. Railings, steps and columns at an edge go with it.
 - A column reaches the balcony, beam, canopy or soffit over it and does so again after either changed. `TIMBER_FRAME` is a
   `PERGOLA` assembly in one hand, whichever stick is touched; stretching keeps the number of rafters. A canopy is a
   `CANOPY` assembly with a plate; its sheet's kind is `ROOF`.
@@ -205,8 +205,8 @@ turned later. A partition turned across a narrower place is cut to fit; undo giv
 - The wall is laid through two points on every storey; the walls that meet it slide along themselves or turn to it. Rooms, slabs,
   terraces, platforms, pergolas, railings, steps and chimneys on it follow; partitions stop at its faces.
 - Where the roof would not cover the wall, the wall is first pushed out square, which takes the roof along, and then turned.
-- Refused, with the object in the way: past stairs, chimneys, partitions, doors and windows that would not fit; a wall that holds a
-  balcony; a wall split in parts. The limits on the axes are not measured: the picture stops at the last place the house takes.
+- Refused, with the object in the way: past stairs, chimneys, partitions, doors and windows that would not fit; a wall split
+  in parts. A balcony on the wall turns with it, its railing along its new edges (1438). The limits on the axes are not measured: the picture stops at the last place the house takes.
 - `houseWay` (what 0 degrees is) is the way most of the outside walls lie, so one turned wall does not turn the house.
 
 ## Windows with corners of their own (1431)
@@ -274,3 +274,24 @@ a side of weight 0. `sketch-roof.ts` uses it whenever the outline is not a recta
   A new parameter needs no layout: its group puts it under a word, and an unknown group falls under Kształt.
 - The foot has back, add and done; „Ponów” stands there only while there is something to do again. „Przyciąganie”, the arrows' direction,
   „Zmiany” and „Przywróć” are in the menu. „Dodaj” shows kinds (`AddKind`), at most eight pictures at a time.
+
+## Every way (1438)
+
+- **Floors of any shape** (`floor-shape.ts`, `floor-lines.ts`, model `floor-outline.ts`). A balcony, terrace or platform is an outline with
+  an optional radius for each corner. `corner-n` goes two ways, `edge-n` square to itself, `rotation` turns it: held at one wall it stays
+  there and its sides run on to the wall or are cut at it; in a nook it turns about the nook's mouth; held round a corner it does not
+  turn. `rounding` bends every free corner; the railing bends along. A side that is partly behind a wall gets a corner where the wall
+  ends (`asHeld`), so a balcony drawn out of its nook has free sides from there on.
+- `joint` on a floor carries its edge on to the next surface within reach: `SLAB` another floor, `ROOF` a flat roof, `WALL` a wall it
+  faces; `FREE` leaves it. The floor takes the height of what it reaches, and the railings of both open where they meet (`Seam`).
+- What is on a floor goes with its corners, not with its box: railings, steps, columns under it, screens on it (`follow`, `askew`).
+- **A partition leans** (`Wall.leanDeg`, `geometry/lean.ts`): `lean`, handle `head`. The wall is built plumb and leant afterwards with its
+  openings, windows and doors, the way they open included; the foot stays, partitions that end on it follow its face, its top meets
+  the roof where it arrives. An outside wall carries the roof and does not lean.
+- **A chimney turns** (`Chimney.turned`; `footprint` stays the box round it) and each of its four sides goes by itself. The corners of the
+  square hole beside a turned stack are roof again (`besideStack`).
+- Rooflights and dormers: `offsetStart`, `offsetEnd`, for a rooflight also `offsetTop`, `offsetBottom` move one side; the width typed still
+  grows evenly.
+- A frame on a wall comes off it with `push` and gets posts at the back; free, it turns and has all four sides at any angle.
+- Held on purpose: a gable frame goes where its roof's edge goes (`depth`); a railing stands on its floor's edge; stairs turn by quarters;
+  storeys and slabs go with their walls.

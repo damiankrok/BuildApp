@@ -7,6 +7,7 @@
  * repairs anything: a problem is reported with the id of the object it is
  * about and the code a caller can act on.
  */
+import { stackCorners } from './floor-outline.js'
 import { openingOutlineProblem, openingRing, ringArea2, ringInset } from './opening-shape.js'
 import { polygonIsSimple, rectIsValid, rectWidth, rectDepth, type PlanRect, type Vec2 } from './geometry-types.js'
 import { fmtNumber, type ValidationCode, type ValidationIssue, type ValidationResult } from './issues.js'
@@ -440,6 +441,12 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
       }
     }
   }
+  for (const c of m.chimneys) {
+    if (!c.turned) continue
+    const q = stackCorners(c)
+    const [xs, zs, f] = [q.map((p) => p.x), q.map((p) => p.z), c.footprint]
+    if (Math.max(Math.abs(Math.min(...xs) - f.minX), Math.abs(Math.max(...xs) - f.maxX), Math.abs(Math.min(...zs) - f.minZ), Math.abs(Math.max(...zs) - f.maxZ)) > 2e-3) err('INVALID_RECT', `chimney ${c.id}: its footprint is not the box round it as it is turned`, c.id, 'footprint')
+  }
   const roofFilled = new Map<string, string>()
   for (const r of m.rooflights) {
     if (r.module) moduleProblems(r.module, 'ROOFLIGHT', undefined).forEach((p) => err('MODULE_INVALID', `rooflight ${r.id}: ${p}`, r.id, 'module'))
@@ -464,6 +471,11 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
     needMaterial(b.id, b.materialId)
     needSources(b.id, b.evidence?.sourceIds)
     needRect(b.id, b.footprint, 'footprint')
+    if (b.outline) {
+      const [xs, zs] = [b.outline.map((p) => p.x), b.outline.map((p) => p.z)]
+      if (!polygonIsSimple(b.outline)) err('MALFORMED_POLYGON', `balcony ${b.id} outline is not a simple polygon with area`, b.id, 'outline')
+      else if (Math.abs(Math.min(...xs) - b.footprint.minX) + Math.abs(Math.max(...xs) - b.footprint.maxX) + Math.abs(Math.min(...zs) - b.footprint.minZ) + Math.abs(Math.max(...zs) - b.footprint.maxZ) > 1e-3) err('INVALID_RECT', `balcony ${b.id}: footprint is not the box round its outline`, b.id, 'footprint')
+    }
   }
   for (const r of m.railings) {
     needLevel(r.id, r.levelId)

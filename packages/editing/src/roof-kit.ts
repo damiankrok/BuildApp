@@ -209,6 +209,8 @@ export type NumberSpec = {
   snaps?: Snap[]
   /** Nothing but the bounds' own ends stops this number: what works at its end works all the way there. */
   steady?: boolean
+  /** Its bounds are the limits: whoever gave them has tried what lies between. */
+  sure?: boolean
 }
 
 export type Limits = Record<string, { min: number; max: number }>
@@ -367,6 +369,7 @@ export function editorOf(def: EditorDefinition): KindEditor {
       const d = only === undefined ? whole : { ...whole, numbers: whole.numbers.filter((n) => n.key === only), handles: [], tapes: undefined }
       const limits: Limits = {}
       for (const n of d.numbers) {
+        if (n.sure) { limits[n.key] = { min: n.lo, max: n.hi }; continue }
         const ok = works(m, id, n.key)
         const far = (to: number): number => (stepped(n) !== null ? (n.steady && ok(to) ? to : reachCount(ok, n.value, to, stepped(n) as number)) : reach(ok, n.value, to, n.steady, n.type === 'ANGLE' ? 0.1 : LIMIT_QUANTUM))
         limits[n.key] = { min: far(n.lo), max: far(n.hi) }

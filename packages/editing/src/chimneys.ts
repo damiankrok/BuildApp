@@ -2,13 +2,13 @@
  * Chimneys: moved, made wider and taller, added and taken away. The hole in the roof goes with the stack, and the stack
  * keeps standing as far out of the roof as it did wherever it is moved to.
  */
-import { CHIMNEY_CROWN_DEFAULT, rectToPolygon, roofOpeningOutline, type Chimney, type PlanRect } from '@buildapp/model'
+import { CHIMNEY_CROWN_DEFAULT, rectToPolygon, roofOpeningOutline, stackOf, type Chimney, type PlanRect, type Vec2 } from '@buildapp/model'
 import type { Addition, EditResult, Values } from './editor.js'
 import { freshId } from './ids.js'
 import { grazes, inTheWay } from './dormers.js'
 import { covers, dropRoofOpenings, recutChimney, rectCentre, topOver } from './roof-carry.js'
 import { clearOnSlope, slopeOver } from './slope.js'
-import { at3, boxLines, drawn, drop, editorOf, elevationOf, lookParams, num, paint, put, refuse, settle, type Finish, type Model, type Snap } from './roof-kit.js'
+import { add2, at3, boxLines, drawn, drop, editorOf, elevationOf, lookParams, num, paint, put, refuse, settle, type Finish, type Model, type Snap } from './roof-kit.js'
 
 const FINISHES: readonly Finish[] = ['BRICK', 'RENDER', 'STONE', 'CONCRETE', 'METAL']
 /** The least a stack stands out of the roof beside it. */
@@ -46,11 +46,33 @@ function stand(m: Model, c: Chimney, next: Chimney): EditResult {
   return settle(recutChimney(put(m, 'chimneys', { ...next, crown }), c.id))
 }
 
+/** Its four sides, each taken outwards by itself: along its own width and depth. */
+const SIDES = ['edgeMinX', 'edgeMaxX', 'edgeMinZ', 'edgeMaxZ'] as const
+
+/** A stack about a point, turned: a quarter turn only changes its width for its depth. */
+function standing(at: Vec2, width: number, depth: number, deg: number): Pick<Chimney, 'footprint' | 'turned'> {
+  let [d, w, h] = [deg, width, depth]
+  while (d > 90) { d -= 90; [w, h] = [h, w] }
+  while (d < -90) { d += 90; [w, h] = [h, w] }
+  d = Math.round(d * 10) / 10
+  if (Math.abs(d) < 0.05) return { footprint: rectOf(at.x, at.z, w, h) }
+  if (Math.abs(d) > 89.95) return { footprint: rectOf(at.x, at.z, h, w) }
+  const [c, s] = [Math.cos((d * Math.PI) / 180), Math.abs(Math.sin((d * Math.PI) / 180))]
+  return { footprint: rectOf(at.x, at.z, w * c + h * s, w * s + h * c), turned: { deg: d, width: w, depth: h } }
+}
+
 function apply(m: Model, id: string, values: Values): EditResult {
   const c = m.chimneys.find((x) => x.id === id)
   if (!c) return refuse('NOT_EDITABLE', id)
   const at = rectCentre(c.footprint)
-  const footprint = rectOf(num(values, 'x', at.x), num(values, 'z', at.z), num(values, 'width', c.footprint.maxX - c.footprint.minX), num(values, 'depth', c.footprint.maxZ - c.footprint.minZ))
+  const now = stackOf(c)
+  // each side by itself: the one across from it stays
+  const [x0, x1, z0, z1] = SIDES.map((k) => num(values, k, 0))
+  const width = num(values, 'width', now.width) + x0 + x1
+  const depth = num(values, 'depth', now.depth) + z0 + z1
+  if (Math.min(width, depth) < Math.min(0.2, now.width, now.depth)) return refuse('TOO_SMALL', id)
+  const mid = add2(add2({ x: num(values, 'x', at.x), z: num(values, 'z', at.z) }, now.u, (x1 - x0) / 2), now.v, (z1 - z0) / 2)
+  const { footprint, turned } = standing(mid, width, depth, num(values, 'rotation', c.turned?.deg ?? 0))
   let height = num(values, 'height', c.height)
   if (!('height' in values)) {
     const list = covers(m)
@@ -58,8 +80,9 @@ function apply(m: Model, id: string, values: Values): EditResult {
     if (a !== undefined && b !== undefined) height += b - a
   }
   let out = m
-  if (['x', 'z', 'width', 'depth', 'height'].some((k) => k in values)) {
-    const done = stand(m, c, { ...c, footprint, height })
+  if (['x', 'z', 'width', 'depth', 'height', 'rotation', ...SIDES].some((k) => k in values)) {
+    const { turned: _, ...plain } = c
+    const done = stand(m, c, { ...plain, footprint, height, ...(turned ? { turned } : {}) })
     if (!done.ok) return done
     out = done.model
   }
@@ -78,13 +101,13 @@ export const CHIMNEY_EDITOR = editorOf({
     const c = m.chimneys.find((x) => x.id === id)
     if (!c) return null
     const at = rectCentre(c.footprint)
-    const [w, d] = [c.footprint.maxX - c.footprint.minX, c.footprint.maxZ - c.footprint.minZ]
+    const { u, v, width: w, depth: d } = stackOf(c)
     const y0 = elevationOf(m, c.levelId) + c.baseOffset
     const top = topOver(covers(m), at)
     const around = reachOf(m)
     const lines = boxLines(c.footprint, top ?? y0 + c.height)
     const slope = slopeOver(m, at)
-    const sizes = (k: 'X' | 'Z'): Snap[] => m.chimneys.filter((x) => x.id !== id).map((x) => ({ value: x.footprint[`max${k}`] - x.footprint[`min${k}`], code: 'SAME_SIZE', target: x.id }))
+    const sizes = (k: 'X' | 'Z'): Snap[] => m.chimneys.filter((x) => x.id !== id).map((x) => ({ value: stackOf(x)[k === 'X' ? 'width' : 'depth'], code: 'SAME_SIZE', target: x.id }))
     const hold = y0 + c.height + (c.crown?.pot ?? 0)
     const middle = top !== undefined ? (top + y0 + c.height) / 2 : y0 + c.height * 0.8
     return {
@@ -96,13 +119,19 @@ export const CHIMNEY_EDITOR = editorOf({
         { key: 'height', group: 'SIZE', type: 'LENGTH', value: c.height, lo: Math.min(c.height, top !== undefined ? top + LEAST_OUT - y0 : 1), hi: c.height + 4, steady: true },
         { key: 'x', group: 'PLACE', type: 'LENGTH', value: at.x, lo: around.minX, hi: around.maxX },
         { key: 'z', group: 'PLACE', type: 'LENGTH', value: at.z, lo: around.minZ, hi: around.maxZ },
+        ...SIDES.map((key) => { const size = key.endsWith('X') ? w : d; return { key, group: 'SIZE' as const, type: 'LENGTH' as const, value: 0, lo: Math.min(0, 0.3 - size), hi: Math.max(0, 2.5 - size) } }),
+        { key: 'rotation', group: 'PLACE', type: 'ANGLE', value: c.turned?.deg ?? 0, lo: -90, hi: 90, step: 1, snaps: [{ value: 0, code: 'RIGHT_ANGLE' }] },
       ],
       others: lookParams(m, c.materialId, FINISHES),
       handles: [
         { key: 'move', shape: 'MOVE', at: at3(at, middle), axes: [{ param: 'x', axis: { x: 1, y: 0, z: 0 }, lines: lines.x }, { param: 'z', axis: { x: 0, y: 0, z: 1 }, lines: lines.z }] },
         { key: 'top', shape: 'TOP', at: at3(at, hold), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 }, lines: { edges: [at3(at, y0 + c.height)] } }] },
-        { key: 'side-x', shape: 'SIDE', at: at3({ x: c.footprint.maxX, z: at.z }, middle), axes: [{ param: 'width', axis: { x: 1, y: 0, z: 0 }, perMetre: 2 }] },
-        { key: 'side-z', shape: 'SIDE', at: at3({ x: at.x, z: c.footprint.minZ }, middle), axes: [{ param: 'depth', axis: { x: 0, y: 0, z: -1 }, perMetre: 2 }] },
+        ...([['edgeMinX', u, -1, w], ['edgeMaxX', u, 1, w], ['edgeMinZ', v, -1, d], ['edgeMaxZ', v, 1, d]] as const).map(([key, way, k, size]) => {
+          const out = { x: way.x * k + 0, z: way.z * k + 0 }
+          const p = add2(at, out, size / 2)
+          return { key, shape: 'SIDE' as const, at: at3(p, middle), axes: [{ param: key, axis: at3(out, 0), lines: { edges: [at3(p, middle)] } }] }
+        }),
+        { key: 'turn', shape: 'TURN', at: at3(at, middle), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 }, perMetre: 1 }] },
       ],
       actions: ['REMOVE', 'DUPLICATE'],
       skip: m.roofOpenings.filter((o) => o.throughId === id).map((o) => o.id),
@@ -158,7 +187,7 @@ function build(m: Model, at: { x: number; z: number }, o: { width: number; depth
     out = { ...m, materials: [...m.materials, { id: materialId, name: 'Chimney', color: '#8a8580', finishClass: 'RENDER' as const }] }
   }
   const side = Math.min(o.width, o.depth)
-  const chimney: Chimney = { id, levelId: level.id, footprint, baseOffset: 0, height: o.height ?? Math.max(y1, top + 0.6) - level.elevation, materialId, crown: { ...CHIMNEY_CROWN_DEFAULT, flue: Math.min(CHIMNEY_CROWN_DEFAULT.flue, Math.round(side * 0.45 * 1000) / 1000) } }
+  const chimney: Chimney = { id, levelId: level.id, footprint, ...(o.like?.turned ? { turned: o.like.turned } : {}), baseOffset: 0, height: o.height ?? Math.max(y1, top + 0.6) - level.elevation, materialId, crown: { ...CHIMNEY_CROWN_DEFAULT, flue: Math.min(CHIMNEY_CROWN_DEFAULT.flue, Math.round(side * 0.45 * 1000) / 1000) } }
   return settle(recutChimney(put(out, 'chimneys', chimney), id), { select: id })
 }
 

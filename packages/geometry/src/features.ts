@@ -3,8 +3,8 @@
  * markers and stair placeholders. Each is an independent semantic scene
  * object with its own mesh, never a painted appearance trick.
  */
-import { rectToPolygon, type Balcony, type Chimney, type Level, type Railing, type Room, type Slab, type Stair, type Terrace, type Vec2 } from '@buildapp/model'
-import { extrudePolygon, quadOut, worldBox } from './primitives.js'
+import { floorEdge, stackCorners, stackOf, type Balcony, type Chimney, type Level, type Railing, type Room, type Slab, type Stair, type Terrace, type Vec2 } from '@buildapp/model'
+import { extrudePolygon, quadOut, triOut, worldBox } from './primitives.js'
 import { extrudePlanRegion } from './region.js'
 import { v3, type GeometryPart, type Triangle, type Vec3 } from './types.js'
 
@@ -28,7 +28,7 @@ export function compileSlab(slab: Slab, level: Level): Triangle[] | null {
 export function compileBalcony(b: Balcony, level: Level): Triangle[] {
   const top = level.elevation + b.topOffset
   const out: Triangle[] = []
-  extrudePolygon(out, rectToPolygon(b.footprint), top - b.thickness, top)
+  extrudePolygon(out, floorEdge(b), top - b.thickness, top)
   return out
 }
 
@@ -40,6 +40,39 @@ export function compileBalconyParts(b: Balcony, level: Level): { slab: Triangle[
 }
 
 export function compileChimney(c: Chimney, level: Level): Triangle[] {
+  if (!c.turned) return plainStack(c, level)
+  // built square about its middle, then turned there
+  const { c: m, u, v, width, depth } = stackOf(c)
+  const square = plainStack({ ...c, footprint: { minX: -width / 2, maxX: width / 2, minZ: -depth / 2, maxZ: depth / 2 } }, level)
+  const to = (p: Vec3): Vec3 => v3(m.x + u.x * p.x + v.x * p.z, p.y, m.z + u.z * p.x + v.z * p.z)
+  return square.map((t) => ({ ...t, a: to(t.a), b: to(t.b), c: to(t.c) }))
+}
+
+/** The roof again in the corners a stack standing aslant leaves in the square hole cut for it. */
+export function besideStack(c: Chimney, hole: { minX: number; maxX: number; minZ: number; maxZ: number }, topAt: (x: number, z: number) => number, underAt: (x: number, z: number) => number): Triangle[][] {
+  const q = stackCorners(c)
+  const box = [{ x: hole.minX, z: hole.minZ }, { x: hole.maxX, z: hole.minZ }, { x: hole.maxX, z: hole.maxZ }, { x: hole.minX, z: hole.maxZ }]
+  // each side of the stack looks at the corner of the hole it stands across
+  return q.flatMap((a, i) => {
+    const b = q[(i + 1) % 4]
+    const n = { x: b.z - a.z, z: a.x - b.x }
+    const k = box.reduce((best, p) => ((p.x - a.x) * n.x + (p.z - a.z) * n.z > (best.x - a.x) * n.x + (best.z - a.z) * n.z ? p : best))
+    const ring = [a, k, b]
+    if (Math.abs((k.x - a.x) * (b.z - a.z) - (k.z - a.z) * (b.x - a.x)) < 1e-6) return []
+    const out: Triangle[] = []
+    const [hi, lo] = [ring.map((p) => v3(p.x, topAt(p.x, p.z), p.z)), ring.map((p) => v3(p.x, underAt(p.x, p.z), p.z))]
+    const mid = { x: (a.x + b.x + k.x) / 3, z: (a.z + b.z + k.z) / 3 }
+    triOut(out, hi[0], hi[1], hi[2], v3(0, 1, 0))
+    triOut(out, lo[0], lo[1], lo[2], v3(0, -1, 0))
+    for (let j = 0; j < 3; j++) {
+      const m = (j + 1) % 3
+      quadOut(out, lo[j], lo[m], hi[m], hi[j], v3((ring[j].x + ring[m].x) / 2 - mid.x, 0, (ring[j].z + ring[m].z) / 2 - mid.z))
+    }
+    return [out]
+  })
+}
+
+function plainStack(c: Chimney, level: Level): Triangle[] {
   const y0 = level.elevation + c.baseOffset
   const out: Triangle[] = []
   const f = c.footprint
@@ -119,6 +152,8 @@ export function compileStairPlaceholder(s: Pick<Stair, 'footprint'>, level: Leve
 export type RailingPiece = { part: GeometryPart; triangles: Triangle[] }
 
 const POST = 0.05
+/** A bend in a railing's line up to this is a piece of a round one, no corner. */
+const SOFT_BEND = (20 * Math.PI) / 180
 const RAIL_H = 0.04
 const RAIL_W = 0.05
 const BAR = 0.012
@@ -141,7 +176,18 @@ export function compileRailing(r: Railing, level: Level): RailingPiece[] {
   // drawn to a wall face meets the wall and does not enter it. Every corner
   // has one square post centred on its vertex, not one from each run.
   const path = r.path && r.path.length >= 2 ? r.path : [r.start, r.end]
-  for (const v of path.slice(1, -1)) worldBox(posts, v.x - POST / 2, v.x + POST / 2, y0, y1, v.z - POST / 2, v.z + POST / 2)
+  // 1438: a run that goes round in short pieces (a round corner) has its posts as far apart as a straight one, and its
+  // rail and its glass pass the bends between them.
+  const bend = (i: number): number => { const [p, v, q] = [path[i - 1], path[i], path[i + 1]]; const [ax, az, bx, bz] = [v.x - p.x, v.z - p.z, q.x - v.x, q.z - v.z]; return Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) }
+  let since = 0
+  const standing = path.map((v, i) => {
+    if (i === 0 || i === path.length - 1) return true
+    since += Math.hypot(v.x - path[i - 1].x, v.z - path[i - 1].z)
+    if (bend(i) < SOFT_BEND && since < r.postSpacing * 0.9) return false
+    since = 0
+    return true
+  })
+  for (const v of path.filter((_, i) => i > 0 && i < path.length - 1 && standing[i])) worldBox(posts, v.x - POST / 2, v.x + POST / 2, y0, y1, v.z - POST / 2, v.z + POST / 2)
   const last = path.length - 2
   for (let seg = 0; seg + 1 < path.length; seg += 1) {
     const a = path[seg]
@@ -173,21 +219,25 @@ export function compileRailing(r: Railing, level: Level): RailingPiece[] {
     for (const s of positions.slice(1, -1)) boxAlong(posts, s - POST / 2, s + POST / 2, POST, y0, y1)
     if (seg === last) boxAlong(posts, L - POST / 2, L, POST, y0, y1)
     // The rail runs end to end; at a corner the two rails stop at the faces of the corner post.
-    boxAlong(rails, seg === 0 ? 0 : POST / 2, seg === last ? L : L - POST / 2, RAIL_W, y1 - RAIL_H, y1)
+    const [near, far] = [seg === 0 ? 0 : standing[seg] ? POST / 2 : -0.002, seg === last ? L : standing[seg + 1] ? L - POST / 2 : L + 0.002]
+    boxAlong(rails, near, far, RAIL_W, y1 - RAIL_H, y1)
+    const [open, shut] = [standing[seg] ? null : near, standing[seg + 1] ? null : far]
     if (r.infill === 'BARS') {
       for (let k = 0; k + 1 < positions.length; k++) {
-        const s0 = positions[k] + POST / 2
-        const s1 = positions[k + 1] - POST / 2
-        const n = Math.max(0, Math.floor((s1 - s0) / BAR_STEP))
+        const s0 = k === 0 && open !== null ? open : positions[k] + POST / 2
+        const s1 = k + 2 === positions.length && shut !== null ? shut : positions[k + 1] - POST / 2
+        // round a bend the bars go on at their distance, whole pieces of the line or not
+        const round = (k === 0 && open !== null) || (k + 2 === positions.length && shut !== null)
+        const n = round ? Math.max(1, Math.round((s1 - s0) / BAR_STEP)) : Math.max(0, Math.floor((s1 - s0) / BAR_STEP))
         for (let i = 1; i <= n; i++) {
-          const s = s0 + ((s1 - s0) * i) / (n + 1)
+          const s = round ? s0 + ((s1 - s0) * (i - 0.5)) / n : s0 + ((s1 - s0) * i) / (n + 1)
           boxAlong(infill, s - BAR / 2, s + BAR / 2, BAR, y0 + 0.05, y1 - RAIL_H)
         }
       }
     } else if (r.infill === 'GLASS') {
       for (let k = 0; k + 1 < positions.length; k++) {
-        const s0 = positions[k] + POST / 2 + 0.01
-        const s1 = positions[k + 1] - POST / 2 - 0.01
+        const s0 = k === 0 && open !== null ? open : positions[k] + POST / 2 + 0.01
+        const s1 = k + 2 === positions.length && shut !== null ? shut : positions[k + 1] - POST / 2 - 0.01
         if (s1 > s0) boxAlong(infill, s0, s1, GLASS_T, y0 + 0.05, y1 - RAIL_H)
       }
     }
@@ -208,7 +258,7 @@ export function compileRailing(r: Railing, level: Level): RailingPiece[] {
 export function compileTerrace(t: Terrace, level: Level): Triangle[] | null {
   const top = level.elevation + t.topOffset - (t.cover ? t.cover.thickness : 0)
   const out: Triangle[] = []
-  return extrudePolygon(out, t.polygon, level.elevation + t.topOffset - t.thickness, top) ? out : null
+  return extrudePolygon(out, floorEdge(t), level.elevation + t.topOffset - t.thickness, top) ? out : null
 }
 
 /** v3.55.4: the most pieces one terrace's covering is laid with; beyond it the platform stays plain (a phone's budget). */
@@ -232,9 +282,10 @@ export function compileTerraceCover(t: Terrace, level: Level): Triangle[] {
   // całej wzdłuż"): a covering with a `border` is FINISHED: a board runs along every edge of the terrace, mitred at
   // the corners, and the rows are laid inside it and fill it whole — no row ends at the terrace's edge and no piece
   // is left out. Without `border` the covering is laid as before, to the same bytes.
-  let field: readonly Vec2[] = t.polygon
+  const edge = floorEdge(t)
+  let field: readonly Vec2[] = edge
   if (c.border !== undefined) {
-    const ccw = signedArea(t.polygon) >= 0 ? [...t.polygon] : [...t.polygon].reverse()
+    const ccw = signedArea(edge) >= 0 ? edge : [...edge].reverse()
     const inner = insetPolygon(ccw, c.border)
     const within = insetPolygon(ccw, c.border + c.gap)
     if (inner && within) {

@@ -12,6 +12,10 @@
 
 ## Current summary (read first)
 
+- **Android 1438**. Każdy element w każdą stronę: balkon i taras mają osobne boki i rogi, obracają się i zaokrąglają,
+  „Połączenie” łączy płytę z drugą płytą, płaskim dachem albo ścianą. Ściana wewnętrzna się pochyla, komin i pergola się
+  obracają, okno dachowe i lukarna mają osobne boki, a balkon skręca się ze ścianą.
+  [W każdą stronę](stage-reports/MARCOWKI_ANDROID_1438_W_KAZDA_STRONE.md).
 - **Android 1437**. Edycja domu porusza się płynnie: ciągnięcie, puszczenie, odmowa, cofnięcie, dodanie i usunięcie
   prowadzą element na sprężynie, a nowy kolor i materiał rozlewają się od miejsca dotyku. Obrys i uchwyty idą razem
   z elementem, a zmiana koloru nie czeka na przeliczenie ogrodu i świateł.

@@ -49,9 +49,12 @@ function place(m: Model, l: Light, on: OnSlope): EditResult {
 function apply(m: Model, id: string, values: Values): EditResult {
   const l = lightOf(m, id)
   if (!l) return refuse('NOT_EDITABLE', id)
-  const width = num(values, 'width', l.on.width)
-  const deep = num(values, 'height', l.on.deep / l.cos) * l.cos
-  const on = { width, deep, offset: num(values, 'offset', l.on.offset - (width - l.on.width) / 2), push: num(values, 'push', l.on.push - (deep - l.on.deep) / 2) }
+  // each side by itself: what is over from it stays
+  const [start, end, top, bottom] = ['offsetStart', 'offsetEnd', 'offsetTop', 'offsetBottom'].map((k) => num(values, k, 0))
+  const width = num(values, 'width', l.on.width) + start + end
+  const deep = (num(values, 'height', l.on.deep / l.cos) + top + bottom) * l.cos
+  if (width < 0.3 || deep / l.cos < 0.3) return refuse('TOO_SMALL', id)
+  const on = { width, deep, offset: num(values, 'offset', l.on.offset - (width - start - end - l.on.width) / 2) - start, push: num(values, 'push', l.on.push - (deep - (top + bottom) * l.cos - l.on.deep) / 2) - bottom * l.cos }
   const moved = place(m, l, on)
   if (!moved.ok || typeof values.operation !== 'string' || !l.unit) return moved
   const unit = moved.model.rooflights.find((r) => r.id === l.unit?.id) as Rooflight
@@ -78,14 +81,15 @@ export const ROOFLIGHT_EDITOR = editorOf({
         { key: 'height', group: 'SIZE', type: 'LENGTH', value: on.deep / l.cos, lo: Math.min(on.deep / l.cos, 0.45), hi: Math.max(on.deep / l.cos, 3), snaps: s.height },
         { key: 'offset', group: 'PLACE', type: 'LENGTH', value: on.offset, lo: 0, hi: span - on.width, snaps: s.offset },
         { key: 'push', group: 'PLACE', type: 'LENGTH', value: on.push, lo: 0, hi: slope.run - on.deep, snaps: s.push },
+        ...(['offsetStart', 'offsetEnd', 'offsetTop', 'offsetBottom'] as const).map((key) => { const size = key === 'offsetStart' || key === 'offsetEnd' ? on.width : on.deep / l.cos; return { key, group: 'PLACE' as const, type: 'LENGTH' as const, value: 0, lo: Math.min(0, 0.45 - size), hi: Math.max(0, 3 - size) } }),
       ],
       others: l.unit ? [{ key: 'operation', group: 'MODULE', type: 'CHOICE', value: l.unit.module?.rooflight ?? 'CENTRE_PIVOT', options: ['CENTRE_PIVOT', 'TOP_HUNG'] }] : [],
       handles: [
         { key: 'move', shape: 'MOVE', at: at(c), axes: [{ param: 'offset', axis: at3(slope.u, 0), lines: { edges: [at(add2(c, slope.u, -on.width / 2)), at(add2(c, slope.u, on.width / 2))], middle: at(c) } }, { param: 'push', axis: up, perMetre: l.cos, lines: { way: at3({ x: -slope.d.x, z: -slope.d.z }, 0) } }] },
-        { key: 'left', shape: 'SIDE', at: at(add2(c, slope.u, -on.width / 2)), axes: [{ param: 'width', axis: at3({ x: -slope.u.x, z: -slope.u.z }, 0), perMetre: 2, lines: { edges: [at(add2(c, slope.u, -on.width / 2))] } }] },
-        { key: 'right', shape: 'SIDE', at: at(add2(c, slope.u, on.width / 2)), axes: [{ param: 'width', axis: at3(slope.u, 0), perMetre: 2, lines: { edges: [at(add2(c, slope.u, on.width / 2))] } }] },
-        { key: 'top', shape: 'SIDE', at: at(add2(c, slope.d, -on.deep / 2)), axes: [{ param: 'height', axis: up, perMetre: 2 }] },
-        { key: 'bottom', shape: 'SIDE', at: at(add2(c, slope.d, on.deep / 2)), axes: [{ param: 'height', axis: { x: -up.x, y: -up.y, z: -up.z }, perMetre: 2 }] },
+        { key: 'left', shape: 'SIDE', at: at(add2(c, slope.u, -on.width / 2)), axes: [{ param: 'offsetStart', axis: at3({ x: -slope.u.x, z: -slope.u.z }, 0), lines: { edges: [at(add2(c, slope.u, -on.width / 2))] } }] },
+        { key: 'right', shape: 'SIDE', at: at(add2(c, slope.u, on.width / 2)), axes: [{ param: 'offsetEnd', axis: at3(slope.u, 0), lines: { edges: [at(add2(c, slope.u, on.width / 2))] } }] },
+        { key: 'top', shape: 'SIDE', at: at(add2(c, slope.d, -on.deep / 2)), axes: [{ param: 'offsetTop', axis: up }] },
+        { key: 'bottom', shape: 'SIDE', at: at(add2(c, slope.d, on.deep / 2)), axes: [{ param: 'offsetBottom', axis: { x: -up.x, y: -up.y, z: -up.z } }] },
       ],
       actions: ['REMOVE', 'DUPLICATE', 'MIRROR'],
       skip: [l.opening.id, slope.hostId, ...(l.unit ? [l.unit.id] : [])],

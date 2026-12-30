@@ -9,7 +9,7 @@
  * compiler then cuts back to the rake exactly. Boundaries between two finishes inside the wall are not touched (two
  * regions keep sharing their cells' edges; moving one would open a gap or an overlap).
  */
-import { outlineProblem, validateModel, type CanonicalBuildingModel, type RoofPlane, type SurfaceRegion } from '@buildapp/model'
+import { floorCorners, outlineProblem, validateModel, type CanonicalBuildingModel, type RoofPlane, type SurfaceRegion } from '@buildapp/model'
 import { roofGeometry, type RoofGeometry } from './roof-compiler.js'
 import { wallTopFunction } from './compile.js'
 import { planeSurface } from './architecture-compiler.js'
@@ -298,18 +298,14 @@ function slabsAgainst(
   for (const bal of model.balconies) {
     const level = levels.get(bal.levelId)
     if (!level) continue
-    const f = bal.footprint
-    const corners = [
-      [f.minX, f.minZ],
-      [f.maxX, f.minZ],
-      [f.maxX, f.maxZ],
-      [f.minX, f.maxZ],
-    ].map(([x, z]) => ({ a: (x - w.start.x) * ux + (z - w.start.z) * uz, d: (x - w.start.x) * uz + (z - w.start.z) * -ux }))
+    const corners = floorCorners(bal).map(({ x, z }) => ({ a: (x - w.start.x) * ux + (z - w.start.z) * uz, d: (x - w.start.x) * uz + (z - w.start.z) * -ux }))
     const dMin = Math.min(...corners.map((c) => c.d))
     const dMax = Math.max(...corners.map((c) => c.d))
     if (Math.abs(dMin) > 0.05 || dMax < 0.2) continue
-    const a0 = Math.max(0, Math.min(...corners.map((c) => c.a)))
-    const a1 = Math.min(L, Math.max(...corners.map((c) => c.a)))
+    // a slab that is no rectangle stands against the wall with its corners there alone
+    const at = bal.outline ? corners.filter((c) => c.d - dMin < 0.05) : corners
+    const a0 = Math.max(0, Math.min(...at.map((c) => c.a)))
+    const a1 = Math.min(L, Math.max(...at.map((c) => c.a)))
     if (a1 - a0 < 0.2) continue
     const top = level.elevation + bal.topOffset - baseY
     out.push({ id: bal.id, a0, a1, under: top - bal.thickness, top })

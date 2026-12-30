@@ -2,6 +2,7 @@
  * Walls that stand by themselves outside: a side wall on a balcony, a screen on a terrace, a fin off the facade, a wall
  * in the garden. Each is a panel of its own: longer at either end, higher, thicker, moved, turned, in its own finish.
  */
+import { askew, follow } from './floor-lines.js'
 import type { Vec2, WallPanel } from '@buildapp/model'
 import type { Addition, KindEditor } from './editor.js'
 import { groundAt, overhead } from './carried.js'
@@ -113,6 +114,14 @@ function besideFloor(m: Model, f: Floor, at: Vec2, thickness: number): [Vec2, Ve
   return [add2(line, along, -reachOf(f.outline, { x: -along.x, z: -along.z })), add2(line, along, reachOf(f.outline, along))]
 }
 
+/** A panel laid along another line keeps its own length, which its top and its foot are measured on. */
+const sameLength = (p: WallPanel, a: Vec2, b: Vec2): Pick<WallPanel, 'start' | 'end'> => {
+  const L = len2(sub2(p.end, p.start))
+  const mid = add2(a, sub2(b, a), 0.5)
+  const u = unit2(sub2(b, a))
+  return { start: add2(mid, u, -L / 2), end: add2(mid, u, L / 2) }
+}
+
 /** What stands on a floor goes with it: up and down, and along where it was moved as a whole. */
 export function screensFollowed(before: Model, draft: Model): Model {
   let out = draft
@@ -127,9 +136,10 @@ export function screensFollowed(before: Model, draft: Model): Model {
     const gone = (e: Vec2): number => (Math.abs(span(is, e) - span(was, e)) < 1e-6 ? reachOf(is.outline, e) - reachOf(was.outline, e) : 0)
     const by = { x: gone({ x: 1, z: 0 }), z: gone({ x: 0, z: 1 }) }
     const y = is.top - was.top
-    if (Math.abs(y) < 1e-6 && len2(by) < 1e-6) continue
+    const turned = askew(was.outline, is.outline) ? follow(was.outline, is.outline, 0.3) : null
+    if (Math.abs(y) < 1e-6 && len2(by) < 1e-6 && !turned) continue
     const up = (list: WallPanel['top']): WallPanel['top'] => list.map((q) => ({ ...q, y: r6(q.y + y) }))
-    out = put(out, 'wallPanels', { ...p, start: add2(p.start, by), end: add2(p.end, by), bottom: up(p.bottom), top: up(p.top) })
+    out = put(out, 'wallPanels', { ...p, ...(turned ? sameLength(p, turned(p.start), turned(p.end)) : { start: add2(p.start, by), end: add2(p.end, by) }), bottom: up(p.bottom), top: up(p.top) })
   }
   return out
 }

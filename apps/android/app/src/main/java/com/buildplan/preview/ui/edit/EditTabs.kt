@@ -17,13 +17,13 @@ internal enum class EditTab(@StringRes val word: Int, val mode: GizmoMode?) {
     LOOK(R.string.edit_groups_LOOK, null);
 
     companion object {
-        private val TURNS = setOf("rotation", "leanX", "leanZ")
+        private val TURNS = setOf("rotation", "lean", "leanX", "leanZ")
 
         /** "Longer on this side by": a size, wherever the engine puts it. */
-        private val EDGES = setOf("offsetStart", "offsetEnd", "offsetBottom")
+        private val EDGES = setOf("offsetStart", "offsetEnd", "offsetTop", "offsetBottom")
 
         /** An edge that is dragged by its own handle needs no number beside the width or the length it changes. */
-        private fun dragged(p: EditParam, sheet: EditSheet) = p.key in EDGES &&
+        private fun dragged(p: EditParam, sheet: EditSheet) = (p.key in EDGES || p.key.startsWith("edgeM")) &&
             sheet.params.any { (it.key == "width" || it.key == "length") && !it.fixed } && sheet.handles.any { h -> h.axes.any { it.param == p.key } }
 
         /** Whatever the engine offers has its place: a group nobody has heard of is a matter of shape. */

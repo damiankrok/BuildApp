@@ -5,6 +5,7 @@
  */
 import type { CanonicalBuildingModel, Vec2, Wall, WallEnd } from '@buildapp/model'
 import { checked } from './check.js'
+import { floorOf, refloor } from './floors.js'
 import type { EditResult } from './editor.js'
 import { alongOf, cleaned, dotOf, lineOfWall, outOf, rectIn, rectMoved, tidy, type Line } from './plan.js'
 import type { EditNotice } from './protocol.js'
@@ -67,11 +68,11 @@ function relaid(model: Model, wallId: string, p0: Vec2, p1: Vec2): Made {
   const T = Math.max(...moving.map((x) => x.thickness))
   const over = (a: number, b: number, least: number, levelId?: string): boolean => spans.some((o) => (levelId === undefined || o.x.levelId === levelId) && Math.min(b, o.to) - Math.max(a, o.from) > least)
 
-  // a balcony is a rectangle along its wall: it cannot turn with it
-  for (const b of model.balconies) {
+  // a balcony on it turns with it, its railing along its new edges
+  const hung = model.balconies.filter((b) => {
     const r = rectIn(line, b.footprint)
-    if (r.s0 < 0.1 && r.s1 > -T && over(r.t0, r.t1, 0.05)) return no('HOLDS_OTHERS', b.id)
-  }
+    return r.s0 < 0.1 && r.s1 > -T && over(r.t0, r.t1, 0.05)
+  })
 
   const endsOn = (x: Wall, e: WallEnd): boolean => {
     const j = jointAt(model, x.id, e)
@@ -181,6 +182,12 @@ function relaid(model: Model, wallId: string, p0: Vec2, p1: Vec2): Made {
       const by = Math.max(out(r.t0), out(r.t1))
       return { ...c, footprint: rectMoved(c.footprint, { x: line.n.x * by, z: line.n.z * by }) }
     }),
+  }
+  for (const b of hung) {
+    const f = floorOf(m, b.id)
+    const r = f && refloor(m, f, f.outline.map(sheared))
+    if (!r || 'refusal' in r) return no(r ? r.refusal.code : 'HOLDS_OTHERS', b.id)
+    m = r.model
   }
   const partitions = ending.filter((o) => o.x.kind === 'INTERIOR').length
   return { ok: true, model: m, notices: [

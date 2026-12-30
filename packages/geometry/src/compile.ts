@@ -32,13 +32,14 @@ import {
   ROOF_VALLEY_FLASHING,
 } from '@buildapp/model'
 import { compileDoorFill, compileWindowFill } from './fills.js'
-import { compileBalcony, compileBalconyParts, compileChimney, compileRailing, compileRoomFloor, compileSlab, compileStairPlaceholder, compileTerrace, compileTerraceCover } from './features.js'
+import { besideStack, compileBalcony, compileBalconyParts, compileChimney, compileRailing, compileRoomFloor, compileSlab, compileStairPlaceholder, compileTerrace, compileTerraceCover } from './features.js'
 import { compileRoofTriangles, compileRooflightFill, roofBreaksAlong, roofGeometry, type RoofGeometry } from './roof-compiler.js'
 import { compilePlaneRoofAssembly, compileRoofAssembly } from './roof-assembly.js'
 import { compileStair, compileStairBalustrade } from './stair-compiler.js'
 import { finished as coloured } from './side-finishes.js'
 import { compileSurfaceRegion, revealLinings } from './surface-regions.js'
 import { compileLinearSolid } from './linear-solids.js'
+import { leaned, leaningTop } from './lean.js'
 import { compileWall, type TopFunction } from './wall-compiler.js'
 import { compilePlatform, compileRoofPlane, compileStepRun, compileUnknownAssembly, compileWallPanel, compileWallPanelParts, planeSurface, wallTopUnderPlanes, type PlaneSurface } from './architecture-compiler.js'
 import { withoutHairlines } from './hairlines.js'
@@ -290,7 +291,8 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     if (!level) continue
     const openings = cutsByWall.get(wall.id) ?? []
     const extent = extents.get(wall.id) ?? nominalExtent(wall)
-    const wt = wallTopFunction(wall, level, roofs, physicalSpan(extent), planesSurface)
+    const plumb = wallTopFunction(wall, level, roofs, physicalSpan(extent), planesSurface)
+    const wt = wall.leanDeg ? { ...plumb, top: leaningTop(wall, plumb.top) } : plumb
     diagnostics.push(...wt.diagnostics)
     const r = compileWall({ wall, level, openings, top: wt.top, topBreaks: wt.breaks, extent })
     diagnostics.push(...r.diagnostics)
@@ -691,8 +693,20 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     meshes.push({ objectId: a.id, objectKind: 'assembly', part: 'UNKNOWN_ASSEMBLY', solidId: a.id, structural: false, triangles: tris })
   }
 
+  // a stack standing aslant leaves four corners of its square hole open: they are roof
+  for (const c of byId(model.chimneys)) {
+    const hole = c.turned ? model.roofOpenings.find((o) => o.throughId === c.id) : undefined
+    const like = hole && meshes.find((x) => (x.part === 'ROOF' || x.part === 'ROOF_PLANE') && x.solidId === hole.roofId)
+    if (!hole || !like) continue
+    const plane = model.roofPlanes.find((q) => q.id === hole.roofId)
+    const g = roofs.get(hole.roofId)?.geometry
+    const over = plane ? (x: number, z: number) => roofPlaneTopAt(plane, x, z) : g && ((x: number, z: number) => g.topAt(x, z))
+    const under = plane ? (x: number, z: number) => roofPlaneTopAt(plane, x, z) - roofPlaneDrop(plane) : g && ((x: number, z: number) => g.undersideAt(x, z))
+    if (over && under) besideStack(c, hole.footprint, over, under).forEach((triangles, i) => meshes.push({ ...like, solidId: `${c.id}:beside:${i}`, triangles }))
+  }
+
   // 1435: colour last, when everything stands
-  const finished = coloured(meshes, model)
+  const finished = coloured(leaned(meshes, model), model)
   let bounds: Bounds | null = null
   let triangleCount = 0
   const objects = new Set<string>()
