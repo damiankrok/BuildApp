@@ -751,7 +751,7 @@ export function recope(before: Model, m: Model, roofIds: readonly string[]): Mod
   const had = roofIds.filter((id) => before.linearSolids.some((s) => s.role === 'COPING' && s.hostId === id))
   if (had.length === 0) return m
   const bare = drop(m, 'linearSolids', m.linearSolids.filter((s) => s.role === 'COPING' && s.hostId !== undefined && had.includes(s.hostId)).map((s) => s.id))
-  const laid = assignParapetCopings(bare).model
+  const laid = assignParapetCopings(bare, new Set(had)).model
   const fresh = laid.linearSolids.filter((s) => !bare.linearSolids.some((x) => x.id === s.id) && s.hostId !== undefined && had.includes(s.hostId))
   const old = new Map(before.linearSolids.map((s) => [s.id, s]))
   // the pieces keep the metal's own colour, and the order they stood in

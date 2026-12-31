@@ -453,7 +453,7 @@ function pushOnce(model: CanonicalBuildingModel, wall: Wall, line: Line, moving:
     const slabs = follow(m.slabs, s0, s1)
     m = { ...m, slabs: slabs.list }
     if (slabs.moved.length > 0) notices.push({ code: 'SLAB_FOLLOWED', count: slabs.moved.length })
-    const beside = besideMoved(m, line, runs, over, d, by)
+    const beside = besideMoved(m, line, runs, over, d, by, T)
     if (!beside.ok) return beside
     m = beside.model
   }
@@ -592,7 +592,7 @@ function reattached(before: CanonicalBuildingModel, after: CanonicalBuildingMode
 }
 
 /** What stands outside against the line: balconies with their railings, terraces, pergolas, platforms and steps, stacks. */
-function besideMoved(model: CanonicalBuildingModel, line: Line, runs: readonly Run[], over: (t0: number, t1: number, least?: number) => boolean, d: number, by: Vec2): EditResult {
+function besideMoved(model: CanonicalBuildingModel, line: Line, runs: readonly Run[], over: (t0: number, t1: number, least?: number) => boolean, d: number, by: Vec2, /** The wall's thickness. */ T: number): EditResult {
   let m = model
   const touching = (r: { t0: number; t1: number; s0: number; s1: number }): boolean => over(r.t0, r.t1, 0.05) && r.s0 > -0.1 && r.s0 < 0.1
   const partly = (r: { t0: number; t1: number }, share = 0.5): boolean => runs.reduce((a, x) => a + Math.max(0, Math.min(r.t1, x.t1) - Math.max(r.t0, x.t0)), 0) < (r.t1 - r.t0) * share
@@ -672,8 +672,21 @@ function besideMoved(model: CanonicalBuildingModel, line: Line, runs: readonly R
     return s > -0.1 && s < 0.13 && over(t - 0.05, t + 0.05)
   }
   const held = new Set<string>()
+  // the metal over a beam goes where the beam goes, and a beam with its long side at the wall goes with the wall
+  const beams = new Map(m.linearSolids.filter((s) => s.role === 'BEAM').map((s) => [s.id, s]))
+  for (const s of m.linearSolids) if (s.role === 'COPING' && s.hostId !== undefined && beams.has(s.hostId)) groupOf.set(s.id, groupOf.get(s.hostId) ?? s.hostId)
+  const against = (s: LinearSolid): boolean => {
+    const [a, b] = [at(s.start), at(s.end)]
+    return Math.abs(a.s - b.s) < 0.01 && [-1, 1].some((k) => Math.abs(a.s + (k * s.depth) / 2) < 0.02) && over(Math.min(a.t, b.t) + 0.05, Math.max(a.t, b.t) - 0.05)
+  }
+  // one that ends at the inner face of the wall still does
+  const reaches = (s: LinearSolid, q: LinearSolid['start']): boolean => {
+    const { t, s: out } = at(q)
+    return s.role === 'BEAM' && Math.abs(s.start.y - s.end.y) < 0.01 && Math.abs(out + T) < 0.02 && over(t - 0.05, t + 0.05)
+  }
   for (const s of m.linearSolids) {
-    if (s.hostId !== undefined && roofs.has(s.hostId)) continue
+    if (s.hostId !== undefined && (roofs.has(s.hostId) || (s.role === 'COPING' && beams.has(s.hostId)))) continue
+    if (s.role === 'BEAM' && against(s)) held.add(groupOf.get(s.id) ?? s.id)
     const g = groupOf.get(s.id) ?? s.id
     if (onWall(s.start) || onWall(s.end)) held.add(g)
   }
@@ -682,7 +695,8 @@ function besideMoved(model: CanonicalBuildingModel, line: Line, runs: readonly R
     ...m,
     linearSolids: m.linearSolids.map((s) => {
       const g = groupOf.get(s.id) ?? s.id
-      if ((s.hostId !== undefined && roofs.has(s.hostId)) || !held.has(g)) return s
+      if (s.hostId !== undefined && roofs.has(s.hostId)) return s
+      if (!held.has(g)) return reaches(s, s.end) ? { ...s, end: lifted(s.end) } : reaches(s, s.start) ? { ...s, start: lifted(s.start) } : s
       const cut = (c: NonNullable<LinearSolid['startCut']>) => ({ ...c, point: lifted(c.point) })
       return { ...s, start: lifted(s.start), end: lifted(s.end), ...(s.startCut ? { startCut: cut(s.startCut) } : {}), ...(s.endCut ? { endCut: cut(s.endCut) } : {}) }
     }),

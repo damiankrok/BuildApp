@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { COPING_OVERHANG_M } from '../../model/src/index.js'
-import { FINISH_ALIGN_M, FINISH_ALIGN_STATED_M, FINISH_EDGE_PROPERTY, SURFACE_REGION_OFFSET, SURFACE_REGION_SEAT, SURFACE_REGION_SKIN, applyDeliveryRules, compileBuilding, geometryClosureAudit, tidyFinishRegions } from '../../geometry/src/index.js'
+import { FINISH_ALIGN_M, FINISH_ALIGN_STATED_M, FINISH_EDGE_PROPERTY, SURFACE_REGION_OFFSET, SURFACE_REGION_SKIN, applyDeliveryRules, compileBuilding, geometryClosureAudit, tidyFinishRegions } from '../../geometry/src/index.js'
 import { serializeModel, validateModel } from '../../model/src/index.js'
 import { SCENES } from '../scripts/scenes.js'
 
@@ -75,14 +75,17 @@ describe('a finish skin is seated in the wall it clads', () => {
     expect(model.surfaceRegions.every((r) => r.seated === true)).toBe(true)
   })
 
-  it("its back stands inside the wall; unseated, it stands clear of it, as before", () => {
+  it("is a part of the wall's own face (1439); unseated, it stands clear of it, as before", () => {
     // the front wall's outer face is the plane z = its start's z, the house in front of it at smaller z
     const wall = model.walls.find((w) => w.id === 'ring-main-0-w0')
     const face = wall?.start.z ?? Number.NaN
     const zs = (s: ReturnType<typeof compileBuilding>) => s.meshes.filter((m) => m.objectId === 'appearance-front-ring-main-0-w0-dark-render-0' && !m.solidId.includes(':reveal:')).flatMap((m) => m.triangles.flatMap((t) => [t.a.z, t.b.z, t.c.z]))
-    const seated = zs(scene)
-    expect(Math.min(...seated)).toBeCloseTo(face - (SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN), 6)
-    expect(Math.max(...seated)).toBeCloseTo(face + SURFACE_REGION_SEAT, 6)
+    expect(zs(scene)).toEqual([])
+    const own = scene.meshes.filter((m) => m.surfaceRegionId === 'appearance-front-ring-main-0-w0-dark-render-0')
+    const region = model.surfaceRegions.find((r) => r.id === 'appearance-front-ring-main-0-w0-dark-render-0')
+    expect(own.length).toBeGreaterThan(0)
+    for (const m of own) expect([m.objectId, m.part, m.solidId, m.materialId]).toEqual(['ring-main-0-w0', 'WALL', 'ring-main-0-w0', region?.materialId])
+    for (const p of own.flatMap((m) => m.triangles.flatMap((t) => [t.a, t.b, t.c]))) expect(p.z).toBeCloseTo(face, 6)
     const clear = zs(compileBuilding({ ...model, surfaceRegions: model.surfaceRegions.map(({ seated: _s, ...r }) => r) }))
     expect(Math.min(...clear)).toBeCloseTo(face - (SURFACE_REGION_OFFSET + SURFACE_REGION_SKIN), 6)
     expect(Math.max(...clear)).toBeCloseTo(face - SURFACE_REGION_OFFSET, 6)
@@ -148,10 +151,9 @@ describe("v3.59.0: a flat roof's parapet ends in a sheet-metal coping, and the r
     expect(caps.length).toBeGreaterThanOrEqual(3)
     // the outside of this parapet: its front, its far side and its rear — not the side against the house
     expect(skirts).toHaveLength(3)
-    for (const c of copings) {
-      expect(c.hostId).toBe('roof-attached-0')
-      expect(c.materialId).toBe(roof?.materialId)
-    }
+    // the band before the roof is a beam of its own (1439) and wears its own metal; the rest is the roof's
+    expect([...new Set(copings.map((c) => c.hostId))].sort()).toEqual(['roof-attached-0', 'roof-attached-0:beam'])
+    for (const c of copings) expect(c.materialId).toBe(roof?.materialId)
     // a skirt hangs from over the parapet's top down to the balcony's line, not to the default height
     for (const c of skirts) expect(c.start.y - c.width / 2).toBeCloseTo(line, 5)
     // none along the side where the roof meets the house
@@ -160,12 +162,12 @@ describe("v3.59.0: a flat roof's parapet ends in a sheet-metal coping, and the r
   })
 
   it('lies against the parapet, never in it: the band where it was, the skirt proud of it, nothing new for the closure audit', () => {
-    const band = scene.meshes.filter((x) => x.solidId === 'roof-attached-0:fascia-min-z').flatMap((x) => x.triangles.flatMap((t) => [t.a, t.b, t.c]))
+    const band = scene.meshes.filter((x) => x.solidId === 'roof-attached-0:beam').flatMap((x) => x.triangles.flatMap((t) => [t.a, t.b, t.c]))
     const slab = scene.meshes.filter((x) => x.objectId === 'balcony-front-1').flatMap((x) => x.triangles.flatMap((t) => [t.a, t.b, t.c]))
     // the render below the coping is in the balcony's own plane and starts on the balcony's own underside
-    expect(Math.min(...band.map((p) => p.z))).toBeCloseTo(Math.min(...slab.map((p) => p.z)), 6)
+    expect(Math.min(...band.map((p) => p.z))).toBeCloseTo(Math.min(...slab.map((p) => p.z)), 5)
     expect(Math.min(...band.map((p) => p.y))).toBeCloseTo(Math.min(...slab.map((p) => p.y)), 6)
-    const metal = scene.meshes.filter((x) => x.objectId.startsWith('roof-attached-0:coping-')).flatMap((x) => x.triangles.flatMap((t) => [t.a, t.b, t.c]))
+    const metal = scene.meshes.filter((x) => copings.some((c) => c.id === x.objectId)).flatMap((x) => x.triangles.flatMap((t) => [t.a, t.b, t.c]))
     expect(Math.min(...metal.map((p) => p.z))).toBeCloseTo(Math.min(...band.map((p) => p.z)) - COPING_OVERHANG_M, 5)
     expect(Math.min(...metal.map((p) => p.y))).toBeCloseTo(line, 5)
     const key = (f: { code: string; message: string }): string => `${f.code} ${f.message.replace(/[0-9.]+/g, '#')}`

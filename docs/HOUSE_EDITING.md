@@ -295,3 +295,18 @@ a side of weight 0. `sketch-roof.ts` uses it whenever the outline is not a recta
 - A frame on a wall comes off it with `push` and gets posts at the back; free, it turns and has all four sides at any angle.
 - Held on purpose: a gable frame goes where its roof's edge goes (`depth`); a railing stands on its floor's edge; stairs turn by quarters;
   storeys and slabs go with their walls.
+
+## One thing, one thing in the model (1439)
+
+- **The deep band before a flat roof is a beam** (`detachRoofBands`, delivery rule 14; from 0.3 m deep, on one side of the roof): a
+  linear solid `<roof>:beam` with its own underside finish (`soffitMaterialId`) and its own sheet metal (`beamCoping`, hosted by the beam).
+  The roof ends behind it. It has a side each way (`sidesOf`: `edgeMinX` … `edgeMaxZ`), so it is drawn out to the left once no balcony
+  is there; it goes with the wall it lies against, and its metal is laid again after every edit that touches it (`metalFollowed`). A wall
+  flush across its end goes up to the top, so the side of the house is one surface.
+- **A finish is a part of the wall's face, not a plate before it.** A seated `SurfaceRegion` is cut out of the wall's own triangles
+  (`facesFinished`); the mesh stays the wall's (`objectId`, part `WALL`) and says which finish it is in `surfaceRegionId`. Only the linings
+  of an opening's jambs are still pieces of the region. `mergeFinishRegions` drops what a region says twice and the threads of an outline.
+- **What has not changed is not worked out again** (`geometry/kept.ts`): each record keeps its last three answers under the
+  circumstances they were made in. `house-of-parts.test.ts` holds a house compiled this way to the one compiled from nothing.
+- On the phone: an edited house is drawn at most sixty times a second (`FramePace`), the garden rests six seconds after the last touch,
+  a preview is asked for at most twenty-five times a second, and a solid under the finger keeps its buffers (`LiveSolids`).

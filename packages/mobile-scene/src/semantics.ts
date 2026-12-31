@@ -110,6 +110,8 @@ export type ObjectFacts = {
   wallKind?: string
   massRole?: string
   finish?: 'PRIMARY' | 'SECONDARY' | 'MEMBER'
+  /** A member finished as a façade is: its underside in a finish of its own. */
+  faced?: boolean
 }
 
 export type SemanticGroupInput = {
@@ -126,6 +128,8 @@ export type SemanticGroupInput = {
    * its door and the balcony band that continues it are one anthracite.
    */
   materialRole?: 'SECONDARY'
+  /** The triangles are the part of a wall's face a finish region covers. */
+  finished?: boolean
 }
 
 const upper = (s: string | undefined): string => (s ?? '').toUpperCase()
@@ -153,6 +157,8 @@ export function semanticGroupOf(input: SemanticGroupInput): SemanticGroup {
     case 'WALL':
     case 'WALL_REVEAL': {
       if (upper(facts.wallKind) === 'INTERIOR') return 'WALL_INTERIOR'
+      // as below: a part of a face finished otherwise reads as a band of its own, in timber as cladding
+      if (input.finished) return CLADDING_MATERIAL.test(material) ? 'WALL_CLADDING' : 'WALL_SECONDARY'
       if (facts.finish === 'MEMBER') return input.materialRole === 'SECONDARY' ? 'WALL_SECONDARY' : 'FACADE_FRAME'
       if (upper(facts.massRole) === 'ATTACHED' || facts.finish === 'SECONDARY') return 'WALL_SECONDARY'
       if (!facts.wallKind && /PARTITION|INTERIOR/.test(material)) return 'WALL_INTERIOR'
@@ -221,6 +227,8 @@ export function semanticGroupOf(input: SemanticGroupInput): SemanticGroup {
       // facade, unless built in the secondary finish.
       const role = upper(facts.role)
       if (role === 'PERGOLA_POST' || role === 'PERGOLA_BEAM') return 'PERGOLA_MEMBER'
+      // 1439: the deep band before a flat roof is a beam; in the finish of the balcony's band beside it, it reads as that
+      if (role === 'BEAM' && facts.faced) return CLADDING_MATERIAL.test(material) ? 'WALL_CLADDING' : 'WALL_SECONDARY'
       if (role === 'COLUMN' || role === 'POST' || role === 'BEAM' || role === 'LINTEL' || role === 'RAFTER') return 'STRUCTURAL_MEMBER'
       if (role === 'FASCIA' || role === 'VERGE_BOARD') return input.materialRole === 'SECONDARY' ? 'WALL_SECONDARY' : 'ROOF_TRIM'
       // v3.59.0: a parapet's sheet-metal coping is roof trim whatever finish its parapet has

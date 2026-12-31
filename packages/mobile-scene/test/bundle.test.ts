@@ -8,7 +8,7 @@ import { createDemoBuilding } from '@buildapp/demo'
 import { createMarcowkiReferenceBuilding } from '@buildapp/reference-marcowki'
 import { compileBuilding, welded } from '@buildapp/geometry'
 import { OBJECT_COLLECTIONS, type CanonicalBuildingModel } from '@buildapp/model'
-import { buildMobileSceneBundle, bundleContentHash, loadBundle, serializeBundle, trianglesOf } from '../src/index.js'
+import { buildMobileSceneBundle, bundleContentHash, loadBundle, mobileSceneText, serializeBundle, trianglesOf } from '../src/index.js'
 
 const demo = createDemoBuilding()
 const marcowki = createMarcowkiReferenceBuilding()
@@ -21,6 +21,10 @@ function reversedCollections(model: CanonicalBuildingModel): CanonicalBuildingMo
 }
 
 describe('mobile scene bundle', () => {
+  it('is the same text however it is come by', () => {
+    for (const m of [demo, marcowki]) expect(mobileSceneText(m)).toBe(serializeBundle(buildMobileSceneBundle(m)))
+  })
+
   it('states its own schema and the model it came from', () => {
     const bundle = buildMobileSceneBundle(marcowki)
     expect(bundle.schema).toBe('buildapp.mobile-scene-bundle')

@@ -4,7 +4,7 @@
  * the sides of things that are finished otherwise than the thing (`sideFinishes`), and the zones laid over a whole plane
  * (`spread`), cut out of whatever lies in it. No surface moves and none is added, so a solid stays the closed solid it was.
  */
-import { openingRing, wallFrame, wallPoint, type CanonicalBuildingModel, type SurfaceRegion } from '@buildapp/model'
+import { openingRing, wallFrame, wallPoint, type CanonicalBuildingModel, type SurfaceRegion, type WallExtent } from '@buildapp/model'
 import type { CompiledMesh, GeometryPart, Triangle, Vec3 } from './types.js'
 
 type AB = { a: number; b: number }
@@ -64,7 +64,7 @@ function sidesFinished(meshes: readonly CompiledMesh[], model: CanonicalBuilding
   const regions = new Map(model.surfaceRegions.map((r) => [r.id, r]))
   return meshes.flatMap((m) => {
     // a finish round the corner shows its edge here: a line of another colour down the side of the surface
-    const laid = m.part === 'SURFACE_REGION' ? regions.get(m.objectId) : undefined
+    const laid = m.surfaceRegionId !== undefined ? regions.get(m.surfaceRegionId) : m.part === 'SURFACE_REGION' ? regions.get(m.objectId) : undefined
     const own = laid ? byHost.get(laid.hostId)?.filter((s) => s.side !== laid.face) : SIDED.has(m.part) ? byHost.get(m.objectId) : undefined
     if (!own || own.length === 0) return [m]
     const left: Triangle[] = []
@@ -134,6 +134,68 @@ function parted(poly: Corner[], p: AB, q: AB): [Corner[], Corner[]] {
 const seen = (poly: readonly Corner[]): boolean => poly.length >= 3 && Math.abs(areaOf(poly.map((c) => c.q))) > 1e-8
 const fan = (poly: readonly Corner[]): Triangle[] => poly.slice(2).map((_, i) => ({ a: poly[0].p, b: poly[i + 1].p, c: poly[i + 2].p }))
 
+/** What of [triangles] in [plane] lies in the convex [pieces], and what does not: no surface moves and none is added. */
+function cutOut(triangles: readonly Triangle[], plane: SidePlane, pieces: readonly AB[][]): { on: Triangle[]; off: Triangle[] } {
+  const [on, off]: [Triangle[], Triangle[]] = [[], []]
+  for (const t of triangles) {
+    if (!flushWith(plane, t)) {
+      off.push(t)
+      continue
+    }
+    let left: Corner[][] = [[t.a, t.b, t.c].map((p) => ({ p, q: plane.at(p) }))]
+    const taken: Corner[][] = []
+    for (const c of pieces) {
+      left = left.flatMap((poly) => {
+        const rest: Corner[][] = []
+        let own = poly
+        for (let i = 0; i < c.length && own.length >= 3; i++) {
+          const [inside, outside] = parted(own, c[i], c[(i + 1) % c.length])
+          if (seen(outside)) rest.push(outside)
+          own = inside
+        }
+        if (!seen(own)) return [poly]
+        taken.push(own)
+        return rest
+      })
+    }
+    if (taken.length === 0) off.push(t)
+    else {
+      on.push(...taken.flatMap(fan))
+      off.push(...left.flatMap(fan))
+    }
+  }
+  return { on, off }
+}
+
+/** This near the end of its wall, its top or its foot a finish goes to it, metres. */
+const TO_THE_EDGE_M = 0.03
+
+export type FacePart = { materialId: string | undefined; triangles: Triangle[]; surfaceRegionId?: string }
+
+/**
+ * 1439 (OWNER: "ściana, powierzchnia, to powinna być powierzchnia, a nie takie coś osobne"): what the faces of a wall are
+ * finished with, cut out of the wall's own triangles. A finish is the colour of a part of the wall, not a plate before it.
+ */
+export function facesFinished(parts: readonly FacePart[], model: CanonicalBuildingModel, regions: readonly SurfaceRegion[], extent: WallExtent): FacePart[] {
+  let out = [...parts]
+  for (const r of regions) {
+    const plane = sidePlane(model, r.hostId, r.face)
+    if (!plane) continue
+    const all = parts.flatMap((p) => p.triangles.filter((t) => flushWith(plane, t))).flatMap((t) => [t.a, t.b, t.c].map(plane.at))
+    if (all.length === 0) continue
+    const top = Math.max(...all.map((q) => q.b))
+    const along = r.face === 'OUTER' ? [extent.start.outer, extent.end.outer] : r.face === 'INNER' ? [extent.start.inner, extent.end.inner] : [Math.min(...all.map((q) => q.a)), Math.max(...all.map((q) => q.a))]
+    const past = (v: number, lo: number, hi: number): number => (v < lo + TO_THE_EDGE_M ? lo - 1 : v > hi - TO_THE_EDGE_M ? hi + 1 : v)
+    const pieces = convexPieces(zoneOutline(r).map((q) => ({ a: past(q.a, along[0], along[1]), b: past(q.b, 0, top) })))
+    out = out.flatMap((p) => {
+      const { on, off } = cutOut(p.triangles, plane, pieces)
+      if (on.length === 0) return [p]
+      return [...(off.length > 0 ? [{ ...p, triangles: off }] : []), { materialId: r.materialId, triangles: on, surfaceRegionId: r.id }]
+    })
+  }
+  return out
+}
+
 function zonesLaid(meshes: readonly CompiledMesh[], model: CanonicalBuildingModel): CompiledMesh[] {
   let out = [...meshes]
   const zones = model.surfaceRegions.filter((r) => r.spread).sort((x, y) => (x.layer ?? 0) - (y.layer ?? 0) || (x.id < y.id ? -1 : 1))
@@ -159,34 +221,7 @@ function zonesLaid(meshes: readonly CompiledMesh[], model: CanonicalBuildingMode
     out = out.flatMap((m) => {
       if (m.part === 'WALL_REVEAL') return [m.openingId !== undefined && windows.has(m.openingId) ? { ...m, materialId: r.materialId } : m]
       if (!PAINTED_PARTS.has(m.part)) return [m]
-      const [on, off]: [Triangle[], Triangle[]] = [[], []]
-      for (const t of m.triangles) {
-        if (!flushWith(plane, t)) {
-          off.push(t)
-          continue
-        }
-        let left: Corner[][] = [[t.a, t.b, t.c].map((p) => ({ p, q: plane.at(p) }))]
-        const taken: Corner[][] = []
-        for (const c of pieces) {
-          left = left.flatMap((poly) => {
-            const rest: Corner[][] = []
-            let own = poly
-            for (let i = 0; i < c.length && own.length >= 3; i++) {
-              const [inside, outside] = parted(own, c[i], c[(i + 1) % c.length])
-              if (seen(outside)) rest.push(outside)
-              own = inside
-            }
-            if (!seen(own)) return [poly]
-            taken.push(own)
-            return rest
-          })
-        }
-        if (taken.length === 0) off.push(t)
-        else {
-          on.push(...taken.flatMap(fan))
-          off.push(...left.flatMap(fan))
-        }
-      }
+      const { on, off } = cutOut(m.triangles, plane, pieces)
       if (on.length === 0) return [m]
       return [...(off.length > 0 ? [{ ...m, triangles: off }] : []), { ...m, materialId: r.materialId, triangles: on }]
     })

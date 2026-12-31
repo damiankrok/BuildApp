@@ -288,6 +288,7 @@ class EngineHouseEditor(
             while (true) {
                 val question = next ?: break
                 next = null
+                val began = System.nanoTime()
                 val fields = listOfNotNull("edit" to json(question.edit), question.storey?.let { "solid" to JsonPrimitive(it) }).toMap()
                 val reply = ask("PREVIEW", fields, refused = question.storey != null)
                 question.answer.complete(when {
@@ -297,6 +298,8 @@ class EngineHouseEditor(
                     question.storey != null -> withContext(Dispatchers.Default) { read(reply, "preview", EditPreview.serializer()) }
                     else -> read(reply, "preview", EditPreview.serializer())
                 })
+                // The springs carry the picture from answer to answer: more of them than this only warm the phone (1439).
+                delay((LEAST_BETWEEN_MS - (System.nanoTime() - began) / 1_000_000).coerceIn(0, LEAST_BETWEEN_MS))
             }
         } finally {
             asking = false
@@ -435,6 +438,7 @@ class EngineHouseEditor(
 
     private companion object {
         const val PROTOCOL = 1
+        const val LEAST_BETWEEN_MS = 40L
         const val TRIES = 2
     }
 }

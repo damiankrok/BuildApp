@@ -40,11 +40,13 @@ describe('Marcówki v3.55.6', () => {
   })
 
   it('clads the garage canopy underside, its recess return and the garden left panel in timber', () => {
-    expect(m.roofs.find((r) => r.id === 'roof-attached-0')?.edgeMembers?.fascia?.soffitMaterialId).toBeDefined()
     const timberIds = new Set(m.materials.filter((x) => x.finishClass?.startsWith('TIMBER')).map((x) => x.id))
     expect(m.surfaceRegions.some((r) => r.hostId === 'return-front-0-1' && r.face === 'INNER' && timberIds.has(r.materialId))).toBe(true)
-    expect(m.surfaceRegions.some((r) => r.hostId === 'ring-main-0-w2' && r.rect.a1 < 1.5 && timberIds.has(r.materialId))).toBe(true)
-    const soffit = scene.meshes.filter((x) => x.objectId === 'roof-attached-0' && x.part === 'ROOF_TRIM' && x.materialId && timberIds.has(x.materialId))
+    // the panel left of the garden glazing lies in the wider field of the same timber: said once since 1439
+    expect(m.surfaceRegions.some((r) => r.hostId === 'ring-main-0-w2' && r.rect.a0 <= 0.7 && r.rect.a1 >= 0.934 && r.rect.b1 >= 3.06 && timberIds.has(r.materialId))).toBe(true)
+    // the band before the garage's roof is a beam of its own since 1439, and wears its underside itself
+    expect(m.linearSolids.find((s) => s.id === 'roof-attached-0:beam')?.soffitMaterialId).toBeDefined()
+    const soffit = scene.meshes.filter((x) => x.objectId === 'roof-attached-0:beam' && x.materialId && timberIds.has(x.materialId))
     expect(soffit.length).toBeGreaterThan(0)
   })
 

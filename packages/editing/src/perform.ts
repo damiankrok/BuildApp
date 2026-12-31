@@ -14,6 +14,7 @@ import { rejoined } from './joints.js'
 import { floorsClosed } from './rooms.js'
 import { ADDITIONS, EDITORS } from './registry.js'
 import { screensFollowed } from './screens.js'
+import { metalFollowed } from './structure.js'
 
 export const refuse = (code: string, target?: string, limit?: number): EditResult => ({ ok: false, refusal: { code, ...(target !== undefined ? { target } : {}), ...(limit !== undefined ? { limit } : {}) } })
 
@@ -85,7 +86,7 @@ export function performEdit(model: CanonicalBuildingModel, edit: Edit, serial: n
   if (!asked.ok) return asked
   const done = { ...asked, model: sidesTidied(asked.model) }
   // a post joined to what changed is joined to it as it is now, where that can stand
-  const met = withSerial(serial, () => screensFollowed(model, reachesFollowed(rejoined(model, done.model))))
+  const met = withSerial(serial, () => metalFollowed(model, screensFollowed(model, reachesFollowed(rejoined(model, done.model)))))
   const made = met !== done.model && checked(model, { ...done, model: met }).ok ? { ...done, model: met } : done
   const closed = floorsClosed(model, made.model)
   // a floor that cannot be drawn is no reason to refuse the edit

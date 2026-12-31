@@ -149,6 +149,7 @@ class LookTest {
         part("facade") { facade() }
         part("flow") { flow() }
         part("ways") { ways() }
+        part("beam") { beam() }
         part("edit") { edit() }
         part("photo") { photo() }
         part("plot") { plot() }
@@ -374,6 +375,41 @@ class LookTest {
             compose.runOnIdle { session.open(EditTab.TURN) }
             evidence.capture("95-partition-leant")
         }
+        compose.runOnIdle { session.reset() }
+        compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
+        compose.runOnIdle { preview.endHouseEdit() }
+    }
+
+    /** 1439: the beam over the garage is a thing of its own and is drawn out where the balcony was; the sides of the house are one surface each. */
+    private fun beam() {
+        look("96-garage-corner", -40.0, 14.0, 0.5)
+        look("96-garage-side", -90.0, 12.0, 0.55)
+        look("96-rear", 180.0, 12.0, 0.7)
+        compose.runOnIdle { preview.editFlat = false; preview.beginHouseEdit() }
+        compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
+        val session: EditSession = preview.houseEdit!!.session
+        look("97-before", 25.0, 18.0, 0.55)
+        fun take(id: String) {
+            compose.runOnIdle { session.choose(id) }
+            compose.waitUntil(SLOW_MS) { session.sheet?.target == id }
+        }
+        val beam = preview.scene!!.objects.first { it.id.endsWith(":beam") }.id
+        take(beam)
+        evidence.capture("97-beam")
+        for (balcony in preview.scene!!.objects.filter { it.kind == "balcony" }.map { it.id }) {
+            take(balcony)
+            val stands = preview.scene
+            compose.runOnIdle { session.removeNow(balcony) }
+            compose.waitUntil(SLOW_MS) { !session.working && preview.scene !== stands }
+        }
+        take(beam)
+        val left = session.sheet!!.params.first { it.key == "edgeMinX" }
+        android.util.Log.i("LookTest", "beam: ${left.value} up to ${left.max}")
+        val stands = preview.scene
+        compose.runOnIdle { session.set(left.key, JsonPrimitive(left.max!! * 0.8)) }
+        compose.waitUntil(SLOW_MS) { !session.working && preview.scene !== stands }
+        settle(4)
+        evidence.capture("98-beam-longer")
         compose.runOnIdle { session.reset() }
         compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
         compose.runOnIdle { preview.endHouseEdit() }

@@ -502,3 +502,50 @@ export function seatFinishRegions(model: CanonicalBuildingModel): { model: Canon
   const check = validateModel(next)
   return check.ok ? { model: check.model ?? next, seated } : { model, seated: [] }
 }
+
+/** A strip of a finish no wider than this that runs out of it along another line is a reading's thread, not a finish. */
+const THREAD_M = 0.05
+
+/**
+ * 1439 (OWNER: "ściana, powierzchnia, to powinna być powierzchnia, a nie takie coś osobne"): what lies on a face is as few
+ * pieces as it can be. An outline's threads (a corner its two edges leave the same way, a hair apart) go, and a region
+ * lying wholly in another of the same material on the same face goes: it says nothing. Colour only; idempotent.
+ */
+export function mergeFinishRegions(model: CanonicalBuildingModel): { model: CanonicalBuildingModel; merged: string[] } {
+  const merged: string[] = []
+  const unthreaded = (ring: AB[]): AB[] => {
+    let out = ring
+    for (let again = true; again && out.length > 3; ) {
+      const k = out.findIndex((p, i) => {
+        const [o, q] = [out[(i + out.length - 1) % out.length], out[(i + 1) % out.length]]
+        const [u, v] = [{ a: o.a - p.a, b: o.b - p.b }, { a: q.a - p.a, b: q.b - p.b }]
+        const [lu, lv] = [Math.hypot(u.a, u.b), Math.hypot(v.a, v.b)]
+        const short = Math.min(lu, lv)
+        return short > THREAD_M && u.a * v.a + u.b * v.b > 0 && (Math.abs(u.a * v.b - u.b * v.a) / (lu * lv)) * short < THREAD_M
+      })
+      again = k >= 0
+      if (again) out = out.filter((_, i) => i !== k)
+    }
+    return out
+  }
+  const cleaned = model.surfaceRegions.map((r): SurfaceRegion => {
+    if (!r.outline || r.layer) return r
+    const outline = unthreaded(r.outline)
+    if (outline === r.outline || outline.length < 3) return r
+    merged.push(r.id)
+    const [as, bs] = [outline.map((p) => p.a), outline.map((p) => p.b)]
+    return { ...r, outline, rect: { a0: Math.min(...as), a1: Math.max(...as), b0: Math.min(...bs), b1: Math.max(...bs) } }
+  })
+  const named = new Set([...model.constraints.flatMap((c) => c.targetIds), ...model.relationships.flatMap((x) => [x.from, x.to])])
+  const boxed = (r: SurfaceRegion): boolean => !r.outline || (r.outline.length === 4 && r.outline.every((p) => (Math.abs(p.a - r.rect.a0) < 0.02 || Math.abs(p.a - r.rect.a1) < 0.02) && (Math.abs(p.b - r.rect.b0) < 0.02 || Math.abs(p.b - r.rect.b1) < 0.02)))
+  const spare = new Set<string>()
+  for (const r of cleaned) {
+    if (r.layer || named.has(r.id)) continue
+    const over = cleaned.some((o) => o !== r && !o.layer && !spare.has(o.id) && o.hostId === r.hostId && o.face === r.face && o.materialId === r.materialId && boxed(o) &&
+      r.rect.a0 >= o.rect.a0 - 1e-6 && r.rect.a1 <= o.rect.a1 + 1e-6 && r.rect.b0 >= o.rect.b0 - 1e-6 && r.rect.b1 <= o.rect.b1 + 1e-6)
+    if (over) spare.add(r.id)
+  }
+  if (merged.length === 0 && spare.size === 0) return { model, merged }
+  const check = validateModel({ ...model, surfaceRegions: cleaned.filter((r) => !spare.has(r.id)) })
+  return check.ok && check.model ? { model: check.model, merged: [...merged, ...spare] } : { model, merged: [] }
+}

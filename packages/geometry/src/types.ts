@@ -88,6 +88,8 @@ export type CompiledMesh = {
   /** Structural solids take part in duplicate-volume checks; markers and glazing do not. */
   structural: boolean
   materialId?: string
+  /** 1439: these triangles of a wall's face are finished by this region: the finish is a part of the face, not a thing before it. */
+  surfaceRegionId?: string
   triangles: Triangle[]
   /**
    * v3.55: how these triangles move when the owner opens the element (a sash, a leaf with its pane and handle, a

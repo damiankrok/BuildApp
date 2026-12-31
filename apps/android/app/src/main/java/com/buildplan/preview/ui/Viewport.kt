@@ -174,6 +174,7 @@ fun Viewport(
             val turned = model.turntableStep(nowMs, frameMs) or model.swayStep(nowMs, frameMs)
             val save = modal || model.powerSave || model.thermalHold
             canvas.modelRenderer.lawnDetail = if (model.powerSave || model.thermalHold) 0.5 else 1.0
+            canvas.preferEvenFrames(model.houseEditing)
             canvas.preferSlowFrames(model.slowFramesWanted(alive) && (save || model.reducedMotion || !canvas.modelRenderer.hasSmoke))
             // The next version of an edited house: a few milliseconds of it a frame, then all of it in place of this one.
             val swap = model.houseSwap

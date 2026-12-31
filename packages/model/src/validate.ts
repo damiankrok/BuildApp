@@ -561,6 +561,7 @@ export function semanticIssues(m: CanonicalBuildingModel): ValidationIssue[] {
     needSources(s.id, s.evidence?.sourceIds)
     if (!levelIds.has(s.levelId)) err('UNKNOWN_LEVEL', `linear solid ${s.id} refers to level "${s.levelId}", which does not exist`, s.id, 'levelId')
     if (!materialIds.has(s.materialId)) err('UNKNOWN_MATERIAL', `${s.id} refers to material "${s.materialId}", which does not exist`, s.id, 'materialId')
+    if (s.soffitMaterialId !== undefined && !materialIds.has(s.soffitMaterialId)) err('UNKNOWN_MATERIAL', `${s.id} refers to material "${s.soffitMaterialId}", which does not exist`, s.id, 'soffitMaterialId')
     if (linearSolidIsDegenerate(s)) {
       err('LINEAR_SOLID_DEGENERATE', `linear solid ${s.id}: its start and end coincide at (${fmt(s.start.x)}, ${fmt(s.start.y)}, ${fmt(s.start.z)}), so there is nothing to extrude along`, s.id, 'end')
     } else {

@@ -410,9 +410,74 @@
     {
       "depth": 0.991425,
       "end": {
-        "x": 12.05,
-        "y": 3.118904,
+        "x": 11.437038,
+        "y": 2.718467,
         "z": 0.495713
+      },
+      "evidence": {
+        "interpretation": "the section draws a 0.36 m slab with its top at 2.88 over this body on 6 columns and its outer wall continues to 3.12; its edge over the zone is the portal head, the roof of attached-0 projects over its zone; its edge is the 0.71 m band",
+        "properties": {
+          "eaveOffset": "SOURCE_EXACT",
+          "edgeMembers.fascia": "SOURCE_CORROBORATED"
+        },
+        "status": "SOURCE_EXACT"
+      },
+      "id": "roof-attached-0:beam",
+      "levelId": "lvl-0",
+      "materialId": "mat-render-dark",
+      "role": "BEAM",
+      "soffitMaterialId": "mat-timber",
+      "start": {
+        "x": 7.9,
+        "y": 2.718467,
+        "z": 0.495713
+      },
+      "width": 0.794875
+    },
+    {
+      "depth": 0.991425,
+      "end": {
+        "x": 11.437038,
+        "y": 3.118905,
+        "z": 0.495713
+      },
+      "hostId": "roof-attached-0:beam",
+      "id": "roof-attached-0:beam:coping-cap",
+      "levelId": "lvl-0",
+      "materialId": "mat-roof",
+      "role": "COPING",
+      "start": {
+        "x": 7.9,
+        "y": 3.118905,
+        "z": 0.495713
+      },
+      "width": 0.006
+    },
+    {
+      "depth": 0.015,
+      "end": {
+        "x": 11.437038,
+        "y": 3.090952,
+        "z": -0.007499
+      },
+      "hostId": "roof-attached-0:beam",
+      "id": "roof-attached-0:beam:coping-left",
+      "levelId": "lvl-0",
+      "materialId": "mat-roof",
+      "role": "COPING",
+      "start": {
+        "x": 7.9,
+        "y": 3.090952,
+        "z": -0.007499
+      },
+      "width": 0.061905
+    },
+    {
+      "depth": 0.612962,
+      "end": {
+        "x": 11.743519,
+        "y": 3.118904,
+        "z": 0.991425
       },
       "evidence": {
         "interpretation": "the sheet-metal coping of the parapet of flat roof roof-attached-0: from the top of the balcony that adjoins it to its top; its height, rise and overhang are display assumptions (v3.59 coping rule)",
@@ -424,9 +489,9 @@
       "materialId": "mat-roof",
       "role": "COPING",
       "start": {
-        "x": 7.873951,
+        "x": 11.743519,
         "y": 3.118904,
-        "z": 0.495713
+        "z": 0
       },
       "width": 0.006
     },
@@ -516,7 +581,7 @@
       "materialId": "mat-roof",
       "role": "COPING",
       "start": {
-        "x": 7.9,
+        "x": 11.437038,
         "y": 3.090952,
         "z": -0.0075
       },
@@ -1271,18 +1336,6 @@
   "roofs": [
     {
       "eaveOffset": 2.881522,
-      "edgeMembers": {
-        "fascia": {
-          "depth": 0.991425,
-          "height": 0.794875,
-          "materialId": "mat-render-dark",
-          "sides": [
-            "MIN_Z"
-          ],
-          "soffitMaterialId": "mat-timber",
-          "topOffset": 0.234382
-        }
-      },
       "evidence": {
         "interpretation": "the section draws a 0.36 m slab with its top at 2.88 over this body on 6 columns and its outer wall continues to 3.12; its edge over the zone is the portal head, the roof of attached-0 projects over its zone; its edge is the 0.71 m band",
         "properties": {
@@ -1295,7 +1348,7 @@
         "maxX": 12.05,
         "maxZ": 8.501425,
         "minX": 7.873951,
-        "minZ": 0
+        "minZ": 0.991425
       },
       "id": "roof-attached-0",
       "kind": "FLAT",
@@ -2486,10 +2539,6 @@
       "outline": [
         {
           "a": 0.487678,
-          "b": 3.06
-        },
-        {
-          "a": 0.487678,
           "b": 2.3
         },
         {
@@ -2509,7 +2558,7 @@
         "a0": 0.467678,
         "a1": 1.727678,
         "b0": 0,
-        "b1": 3.06
+        "b1": 2.3
       },
       "seated": true
     },
@@ -2732,20 +2781,7 @@
         "a0": 0,
         "a1": 0.991425,
         "b0": 0,
-        "b1": 3.06
-      },
-      "seated": true
-    },
-    {
-      "face": "OUTER",
-      "hostId": "ring-main-0-w2",
-      "id": "traced-v3555-garden-left-timber",
-      "materialId": "mat-timber",
-      "rect": {
-        "a0": 0.7,
-        "a1": 0.934175,
-        "b0": 0,
-        "b1": 3.06
+        "b1": 3.115904
       },
       "seated": true
     }
@@ -3774,7 +3810,7 @@
         "interpretation": "a 0.61 m return standing in the 0.99 m front zone on the storey 0 plan",
         "status": "SOURCE_DERIVED"
       },
-      "height": 3.06,
+      "height": 3.115904,
       "id": "return-front-0-1",
       "kind": "EXTERIOR",
       "levelId": "lvl-0",
@@ -3783,11 +3819,7 @@
         "x": 12.05,
         "z": 0
       },
-      "thickness": 0.612962,
-      "topProfile": {
-        "kind": "FOLLOW_ROOF",
-        "roofId": "roof-attached-0"
-      }
+      "thickness": 0.612962
     },
     {
       "baseOffset": 0,

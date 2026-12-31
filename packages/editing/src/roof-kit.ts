@@ -360,11 +360,19 @@ function placedBy(d: Description, values: Values): { values: Values; back: (key:
 
 /** A `KindEditor` from what an object is and what an edit of it does. */
 export function editorOf(def: EditorDefinition): KindEditor {
+  // what a thing can have done to it is asked at every move of a finger, of the same house
+  const told = new WeakMap<Model, Map<string, ReturnType<EditorDefinition['describe']>>>()
+  const described = (m: Model, id: string): ReturnType<EditorDefinition['describe']> => {
+    let of = told.get(m)
+    if (!of) told.set(m, (of = new Map()))
+    if (!of.has(id)) of.set(id, def.describe(m, id))
+    return of.get(id) ?? null
+  }
   const works = (m: Model, id: string, key: string) => (v: number): boolean => checked(m, def.apply(m, id, { [key]: v })).ok
   const run: KindEditor = {
     takes: def.takes,
     sheet(m, id, only): EditSheet | null {
-      const whole = def.describe(m, id)
+      const whole = described(m, id)
       if (!whole) return null
       const d = only === undefined ? whole : { ...whole, numbers: whole.numbers.filter((n) => n.key === only), handles: [], tapes: undefined }
       const limits: Limits = {}
@@ -417,7 +425,7 @@ export function editorOf(def: EditorDefinition): KindEditor {
       return { target: id, kind: d.kind, name: d.name ?? null, params: [...params, ...(d.others ?? [])], handles, actions: (d.actions ?? []).map((code) => ({ code })), additions: d.additions ?? [], ...(d.outline ? { outline: d.outline } : {}) }
     },
     set(m, id, values): EditResult {
-      const d = def.describe(m, id)
+      const d = described(m, id)
       if (!d) return refuse('NOT_EDITABLE', id)
       const said = placedBy(d, values)
       if ('refusal' in said) return { ok: false, refusal: { target: id, ...said.refusal } }

@@ -17,7 +17,9 @@ import com.google.android.filament.VertexBuffer
  * engine; between two answers only what goes with the finger is moved.
  */
 internal class LiveSolids(private val engine: Engine, private val scene: Scene) {
-    private inner class Solid(val of: SceneObject, instances: List<MaterialInstance>) {
+    private inner class Solid(of: SceneObject, private val instances: List<MaterialInstance>) {
+        var of: SceneObject = of
+            private set
         private val vertices: VertexBuffer = ModelEntities.buildVertexBuffer(engine, of.positions, of.tangents, of.vertexCount)
         private val indices: IndexBuffer = ModelEntities.buildIndexBuffer(engine, of.vertexCount)
         private val entities = listOf(false, true).mapNotNull { glass ->
@@ -34,6 +36,20 @@ internal class LiveSolids(private val engine: Engine, private val scene: Scene) 
             }
         }
         private var at: Stretch? = null
+
+        /**
+         * The same thing a little further under the finger: most answers change where its corners are and not how many it
+         * has, and its buffers take the new places. Making them anew many times a second is what stutters.
+         */
+        fun becomes(next: SceneObject, dressed: List<MaterialInstance>): Boolean {
+            if (next.id != of.id || next.vertexCount != of.vertexCount || next.parts.size != of.parts.size || dressed != instances) return false
+            if (next.parts.indices.any { val (a, b) = next.parts[it] to of.parts[it]; a.first != b.first || a.count != b.count || a.part.isTranslucent != b.part.isTranslucent }) return false
+            if (!next.positions.contentEquals(of.positions)) vertices.setBufferAt(engine, 0, ModelEntities.directFloats(next.positions))
+            if (!next.tangents.contentEquals(of.tangents)) vertices.setBufferAt(engine, 1, ModelEntities.directFloats(next.tangents))
+            if (next.bounds != of.bounds) for (e in entities) engine.renderableManager.run { setAxisAlignedBoundingBox(getInstance(e), ModelEntities.boxOf(next.bounds)) }
+            of = next
+            return true
+        }
 
         fun place(to: Stretch?): Boolean {
             if (to == at) return false
@@ -65,9 +81,13 @@ internal class LiveSolids(private val engine: Engine, private val scene: Scene) 
     fun show(house: LiveHouse?, at: (SceneObject) -> Stretch?, model: ModelEntities, wanted: (String) -> Boolean): Boolean {
         var changed = false
         if (house !== shown) {
-            val old = solids
-            solids = house?.made.orEmpty().filter { wanted(it.id) }.mapNotNull { o -> dress(o, model, house!!.of as com.buildplan.preview.scene.ModelScene)?.let { Solid(o, it) } }
-            old.forEach { it.destroy() }
+            val old = solids.associateByTo(LinkedHashMap()) { it.of.id }
+            solids = house?.made.orEmpty().filter { wanted(it.id) }.mapNotNull { o ->
+                dress(o, model, house!!.of as com.buildplan.preview.scene.ModelScene)?.let { worn ->
+                    old[o.id]?.takeIf { it.becomes(o, worn) }?.also { old.remove(o.id) } ?: Solid(o, worn)
+                }
+            }
+            old.values.forEach { it.destroy() }
             shown = house
             changed = true
         }

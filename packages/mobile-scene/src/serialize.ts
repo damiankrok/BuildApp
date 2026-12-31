@@ -50,6 +50,17 @@ export const bundleContentHash = (bundle: MobileSceneBundle): string => sha256(h
  */
 export const serializeBundle = (bundle: MobileSceneBundle): string => JSON.stringify(sortKeysDeep(bundle)) + '\n'
 
+/** What `serializeBundle` gives for [bundle] once it carries its hash. */
+export function sealedText(bundle: MobileSceneBundle): string {
+  const { contentHash: _ignored, ...rest } = bundle
+  const sorted = sortKeysDeep(rest) as Record<string, unknown>
+  const pieces = Object.entries(sorted).map(([k, v]): [string, string] => [k, `${JSON.stringify(k)}:${JSON.stringify(v)}`])
+  const hash = sha256(`{${pieces.map(([, t]) => t).join(',')}}`)
+  const at = pieces.findIndex(([k]) => k > 'contentHash')
+  pieces.splice(at < 0 ? pieces.length : at, 0, ['contentHash', `"contentHash":${JSON.stringify(hash)}`])
+  return `{${pieces.map(([, t]) => t).join(',')}}\n`
+}
+
 export type BundleLoadResult = { ok: true; bundle: MobileSceneBundle } | { ok: false; error: string }
 
 /**

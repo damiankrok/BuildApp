@@ -73,6 +73,9 @@ object StageSemanticRules {
     /** A free member's role is its exporter group. */
     private val LINEAR_SOLID_BY_GROUP: Map<SemanticGroup, ConstructionGroup> = mapOf(
         SemanticGroup.STRUCTURAL_MEMBER to ConstructionGroup.STRUCTURE,
+        // a beam finished as the façade is, over a gate or an entrance
+        SemanticGroup.WALL_SECONDARY to ConstructionGroup.STRUCTURE,
+        SemanticGroup.WALL_CLADDING to ConstructionGroup.STRUCTURE,
         SemanticGroup.ROOF_TRIM to ConstructionGroup.ROOF,
         SemanticGroup.ROOF_MAIN to ConstructionGroup.ROOF,
         SemanticGroup.FLAT_ROOF to ConstructionGroup.ROOF,

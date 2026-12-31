@@ -1,10 +1,12 @@
 package com.buildplan.preview.presentation
 
+import com.buildplan.preview.math.Bounds
 import com.buildplan.preview.math.Vec3
 import com.buildplan.preview.camera.SceneProjection
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.scene.ModelScene
 import com.buildplan.preview.scene.SceneObject
+import com.buildplan.preview.scene.ScenePart
 import com.buildplan.preview.scene.SemanticGroup
 import kotlin.math.*
 
@@ -149,18 +151,31 @@ internal class ExteriorLighting(
             return ExteriorLighting(gables, balconies, facade, garden)
         }
 
+        private fun boundsOf(obj: SceneObject, parts: List<ScenePart>): Bounds {
+            val lo = doubleArrayOf(Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE)
+            val hi = doubleArrayOf(-Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE)
+            for (part in parts) for (i in 3 * part.first until 3 * (part.first + part.count)) {
+                val v = obj.positions[i].toDouble()
+                if (v < lo[i % 3]) lo[i % 3] = v
+                if (v > hi[i % 3]) hi[i % 3] = v
+            }
+            return Bounds(Vec3(lo[0], lo[1], lo[2]), Vec3(hi[0], hi[1], hi[2]))
+        }
+
         /** Infer both pitches from the high point and the two outside edges of a timber gable. */
         private fun gable(scene: ModelScene, obj: SceneObject, roofs: List<SceneObject>, frames: List<SceneObject>): GableWash? {
-            val b = obj.bounds
-            if (!obj.hasGeometry || b.size.x < 1.5 || b.size.z > 0.6) return null
-            val front = b.center.z >= scene.bounds.center.z
+            if (!obj.hasGeometry || obj.bounds.size.x < 1.5 || obj.bounds.size.z > 0.6) return null
+            val front = obj.bounds.center.z >= scene.bounds.center.z
+            // the finish of a gable is a part of its wall's face (1439), a plate before it in an older scene
             val parts = obj.parts.indices.filter { i ->
                 val part = obj.parts[i]
-                part.part == GeometryPart.SURFACE_REGION &&
+                (part.part == GeometryPart.SURFACE_REGION || part.part == GeometryPart.WALL) &&
                     (part.semanticGroup == SemanticGroup.WALL_CLADDING || (!front && part.semanticGroup == SemanticGroup.WALL_SECONDARY)) &&
                     (!front || scene.materials[part.materialId]?.finishClass?.startsWith("TIMBER") == true)
             }
             if (parts.isEmpty()) return null
+            val b = boundsOf(obj, parts.map { obj.parts[it] })
+            if (b.size.x < 1.5) return null
             var peak = b.min.x
             var left = b.min.y
             var right = b.min.y

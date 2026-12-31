@@ -11,7 +11,7 @@ import { compileBuilding, boundsOfTriangles, welded, type Bounds, type CompiledM
 import { findObject, serializeModel, type AssemblyOf, type CanonicalBuildingModel, type SemanticKind } from '@buildapp/model'
 import { describeObject, describeRoofAssembly, kindLabelOf, labelOf, levelIdOf, materialIdOf } from './describe.js'
 import { bundleStyling, semanticGroupOf, TONE_HINTABLE_GROUPS, toneOfColor, type ObjectFacts, type SemanticGroup, type ToneHints } from './semantics.js'
-import { bundleContentHash, sha256 } from './serialize.js'
+import { bundleContentHash, sealedText, sha256 } from './serialize.js'
 import {
   MOBILE_SCENE_BUNDLE_SCHEMA,
   MOBILE_SCENE_BUNDLE_VERSION,
@@ -152,7 +152,7 @@ export function objectFactsOf(model: CanonicalBuildingModel, objectId: string, f
       return (panels.length > 0 && panels.every((p) => p.kind === 'PANEL')) || o.usage === 'GARAGE' ? { kind: 'PANEL' } : undefined
     }
     case 'linearSolid':
-      return typeof o.role === 'string' ? { role: o.role } : undefined
+      return typeof o.role === 'string' ? { role: o.role, ...(o.soffitMaterialId !== undefined ? { faced: true } : {}) } : undefined
     case 'roofPlane':
       return { roofKind: o.pitchDeg === 0 ? 'FLAT' : 'PITCHED' }
     case 'assembly': {
@@ -193,6 +193,7 @@ export function flattenScene(scene: CompiledScene, model: CanonicalBuildingModel
           materialName: mesh.materialId ? materialName.get(mesh.materialId) : undefined,
           objectFacts: factsOf(mesh.objectId),
           ...(mesh.materialId && secondary.has(mesh.materialId) ? { materialRole: 'SECONDARY' as const } : {}),
+          ...(mesh.surfaceRegionId !== undefined ? { finished: true } : {}),
         }),
       ),
     ),
@@ -323,12 +324,8 @@ export function toneHintsOf(scene: MobileScene, model: CanonicalBuildingModel): 
   return hints
 }
 
-/**
- * Build the bundle for a model. The model is compiled here on the real
- * production path; passing `scene` is only an optimisation and must be the
- * compilation of this same model.
- */
-export function buildMobileSceneBundle(model: CanonicalBuildingModel, options: BuildBundleOptions = {}): MobileSceneBundle {
+/** The bundle for a model, its hash still to be given. */
+function unsealed(model: CanonicalBuildingModel, options: BuildBundleOptions = {}): MobileSceneBundle {
   const compiled = options.scene ?? compileBuilding(model)
   // the phone is given one skin: every corner shared by all it touches. What covers most is counted before that.
   const scene = welded(compiled)
@@ -350,6 +347,19 @@ export function buildMobileSceneBundle(model: CanonicalBuildingModel, options: B
     styling: bundleStyling(options.toneHints ?? toneHintsOf(flattenScene(compiled, model), model)),
     contentHash: '',
   }
+  return bundle
+}
+
+/**
+ * Build the bundle for a model. The model is compiled here on the real
+ * production path; passing `scene` is only an optimisation and must be the
+ * compilation of this same model.
+ */
+export function buildMobileSceneBundle(model: CanonicalBuildingModel, options: BuildBundleOptions = {}): MobileSceneBundle {
+  const bundle = unsealed(model, options)
   bundle.contentHash = bundleContentHash(bundle)
   return bundle
 }
+
+/** `serializeBundle(buildMobileSceneBundle(…))`, its hash and its bytes from one text: the house editor waits for it after every edit. */
+export const mobileSceneText = (model: CanonicalBuildingModel, options: Parameters<typeof buildMobileSceneBundle>[1] = {}): string => sealedText(unsealed(model, options))

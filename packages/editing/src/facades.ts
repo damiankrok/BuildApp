@@ -23,11 +23,11 @@ type Way = { x: number; z: number }
 type AB = { a: number; b: number }
 
 const scenes = new WeakMap<Model, CompiledScene>()
-/** The house without what is laid piece by piece, compiled once for each model. */
-export function lightScene(model: Model): CompiledScene {
+/** The house without what is laid piece by piece, compiled once for each model. [valid]: it has just been found to be. */
+export function lightScene(model: Model, valid = false): CompiledScene {
   const known = scenes.get(model)
   if (known) return known
-  const made = compileBuilding(withoutPieces(model))
+  const made = compileBuilding(withoutPieces(model), { valid })
   scenes.set(model, made)
   return made
 }
@@ -48,6 +48,9 @@ const TOUCH_M = 0.06
 type Box = { a0: number; a1: number; b0: number; b1: number }
 export type Piece = { id: string; /** Which side of it, of a wall. */ side: Side | null; area: number; box: Box; /** Square metres seen in each material. */ worn: Map<string | undefined, number>; /** Its triangles in the plane. */ faces: AB[][] }
 export type Facade = { /** The wall's side its plane is told by. */ wallId: string; side: Side; plane: SidePlane; pieces: Piece[]; box: Box }
+
+/** So much of a wall out of doors is a side of the house however much more of it is indoors, m². */
+const SEEN_M2 = 2
 
 const middleOf = (t: Triangle): Vec3 => ({ x: (t.a.x + t.b.x + t.c.x) / 3, y: (t.a.y + t.b.y + t.c.y) / 3, z: (t.a.z + t.b.z + t.c.z) / 3 })
 const areaOf = (t: Triangle): number => {
@@ -79,7 +82,6 @@ export function facadeOf(model: Model, wallId: string, side: Side): Facade | nul
   const own = wallOf(model, wallId)
   const plane = sidePlane(model, wallId, side)
   if (!own || own.kind !== 'EXTERIOR' || !plane) return null
-  const found = new Map<string, Piece & { open: number }>()
   const regions = new Map(model.surfaceRegions.map((r) => [r.id, r]))
   const meshes = lightScene(model).meshes
   // the edge of a covering is the roof's; a band finished as walls are is the facade's
@@ -88,6 +90,9 @@ export function facadeOf(model: Model, wallId: string, side: Side): Facade | nul
   const flat = new Set(model.roofs.filter((r) => r.kind === 'FLAT').map((r) => r.id))
   // a frame's front is a thing of its own while it is of its own finish; its edge is the wall's it stands beside
   const framed = new Set(model.wallPanels.filter((p) => p.role === 'GABLE_FRAME' && p.materialId !== own.materialId && Math.abs((p.end.x - p.start.x) * plane.way.x + (p.end.z - p.start.z) * plane.way.z) < 0.1).map((p) => p.id))
+  type Part = { id: string; wall: Wall | undefined; laid: boolean; worn: string | undefined; q: AB[]; area: number; open: number }
+  const parts: Part[] = []
+  const share = new Map<string, { area: number; open: number }>()
   for (const m of meshes) {
     if (!PAINTED_PARTS.has(m.part) || (m.part === 'ROOF_TRIM' && covering.has(m.materialId) && !flat.has(m.objectId)) || framed.has(m.objectId)) continue
     const laid = regions.get(m.objectId)
@@ -97,28 +102,39 @@ export function facadeOf(model: Model, wallId: string, side: Side): Facade | nul
     for (const t of m.triangles) {
       if (!flushWith(plane, t)) continue
       const area = areaOf(t)
-      const q = [t.a, t.b, t.c].map(plane.at)
-      const box = { a0: Math.min(...q.map((c) => c.a)), a1: Math.max(...q.map((c) => c.a)), b0: Math.min(...q.map((c) => c.b)), b1: Math.max(...q.map((c) => c.b)) }
       const open = !wall || outdoors(model, wall, middleOf(t), plane.way) ? area : 0
-      const p = found.get(id) ?? { id, side: wall ? sideOf(model, id, plane.way) : null, area: 0, open: 0, box, worn: new Map(), faces: [] as AB[][] }
-      if (!laid) {
-        p.area += area
-        p.open += open
-        p.faces.push(q)
-      } else {
-        // what a finish covers is not seen in the wall's own material
-        const under = wall?.materialId
-        p.worn.set(under, (p.worn.get(under) ?? 0) - area)
-      }
-      p.box = joined(p.box, box)
-      p.worn.set(m.materialId, (p.worn.get(m.materialId) ?? 0) + area)
-      found.set(id, p)
+      parts.push({ id, wall, laid: laid !== undefined, worn: m.materialId, q: [t.a, t.b, t.c].map(plane.at), area, open })
+      if (laid) continue
+      const all = share.get(id) ?? { area: 0, open: 0 }
+      share.set(id, { area: all.area + area, open: all.open + open })
     }
   }
+  const seen = (id: string): boolean => { const s = share.get(id); return s !== undefined && s.open >= s.area * 0.3 }
+  // of a wall that stands mostly inside, the side of the house is what comes out
+  const outcome = (id: string): boolean => !seen(id) && (share.get(id)?.open ?? 0) >= SEEN_M2 && sideOf(model, id, plane.way) === 'OUTER'
+  const ofIt = new Map([...share.keys()].map((id) => [id, seen(id) ? 'ALL' : outcome(id) ? 'OPEN' : 'NONE'] as const))
+  const found = new Map<string, Piece>()
+  for (const { id, wall, laid, worn, q, area, open } of parts) {
+    const how = ofIt.get(id) ?? 'NONE'
+    if (how === 'NONE' || (how === 'OPEN' && open === 0)) continue
+    const box = { a0: Math.min(...q.map((c) => c.a)), a1: Math.max(...q.map((c) => c.a)), b0: Math.min(...q.map((c) => c.b)), b1: Math.max(...q.map((c) => c.b)) }
+    const p = found.get(id) ?? { id, side: wall ? sideOf(model, id, plane.way) : null, area: 0, box, worn: new Map(), faces: [] as AB[][] }
+    if (!laid) {
+      p.area += area
+      p.faces.push(q)
+    } else {
+      // what a finish covers is not seen in the wall's own material
+      const under = wall?.materialId
+      p.worn.set(under, (p.worn.get(under) ?? 0) - area)
+    }
+    p.box = joined(p.box, box)
+    p.worn.set(worn, (p.worn.get(worn) ?? 0) + area)
+    found.set(id, p)
+  }
   const seed = found.get(wallId)
-  if (!seed || seed.open < seed.area * 0.3) return null
+  if (!seed) return null
   const pieces: Piece[] = [seed]
-  const left = [...found.values()].filter((p) => p !== seed && p.open >= p.area * 0.3 && p.area > 1e-4)
+  const left = [...found.values()].filter((p) => p !== seed && p.area > 1e-4)
   for (let i = 0; i < pieces.length; i++) {
     for (let k = left.length - 1; k >= 0; k--) if (touches(pieces[i].box, left[k].box)) pieces.push(...left.splice(k, 1))
   }

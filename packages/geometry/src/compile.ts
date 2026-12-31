@@ -36,13 +36,14 @@ import { besideStack, compileBalcony, compileBalconyParts, compileChimney, compi
 import { compileRoofTriangles, compileRooflightFill, roofBreaksAlong, roofGeometry, type RoofGeometry } from './roof-compiler.js'
 import { compilePlaneRoofAssembly, compileRoofAssembly } from './roof-assembly.js'
 import { compileStair, compileStairBalustrade } from './stair-compiler.js'
-import { finished as coloured } from './side-finishes.js'
+import { facesFinished, finished as coloured, type FacePart } from './side-finishes.js'
 import { compileSurfaceRegion, revealLinings } from './surface-regions.js'
 import { compileLinearSolid } from './linear-solids.js'
 import { leaned, leaningTop } from './lean.js'
 import { compileWall, type TopFunction } from './wall-compiler.js'
 import { compilePlatform, compileRoofPlane, compileStepRun, compileUnknownAssembly, compileWallPanel, compileWallPanelParts, planeSurface, wallTopUnderPlanes, type PlaneSurface } from './architecture-compiler.js'
 import { withoutHairlines } from './hairlines.js'
+import { keptFor, tagOf, tagsOf } from './kept.js'
 import { boundsOfTriangles, type Bounds, type CompileDiagnostic, type CompiledMesh, type CompiledScene, type Triangle } from './types.js'
 
 const byId = <T extends { id: string }>(list: readonly T[]): T[] => [...list].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -154,11 +155,11 @@ export function wallTopFunction(
   return { top, breaks, diagnostics }
 }
 
-export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
+export function compileBuilding(model: CanonicalBuildingModel, given: { /** Whoever asks has found the model valid already. */ valid?: boolean } = {}): CompiledScene {
   const diagnostics: CompileDiagnostic[] = []
   const meshes: CompiledMesh[] = []
-  const validation = validateModel(model)
-  if (!validation.ok) {
+  const validation = given.valid ? null : validateModel(model)
+  if (validation && !validation.ok) {
     for (const i of validation.issues) {
       if (i.severity === 'ERROR') diagnostics.push({ code: 'MODEL_INVALID', severity: 'ERROR', message: `[${i.code}] ${i.message}`, objectId: i.objectId })
     }
@@ -239,6 +240,8 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   }
   const primaryWallOf = new Map(model.openings.map((o) => [o.id, o.wallId]))
   const regionsByWall = new Map<string, typeof model.surfaceRegions>()
+  /** A finish seated in its wall is the colour of that part of the wall's face; one that stands before it is a plate. */
+  const inFace = (r: (typeof model.surfaceRegions)[number]): boolean => r.seated === true || r.layer !== undefined
   for (const r of byId(model.surfaceRegions)) if (!r.spread) regionsByWall.set(r.hostId, [...(regionsByWall.get(r.hostId) ?? []), r])
 
   /**
@@ -286,22 +289,30 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     return own.length > 0 ? [{ materialId, triangles: own }] : []
   }
 
+  // all a wall can end under
+  const above = `${tagsOf(model.levels)};${tagsOf(model.roofs)};${tagsOf(model.roofPlanes)}`
   for (const wall of byId(model.walls)) {
     const level = levelOf(wall.levelId, wall.id)
     if (!level) continue
     const openings = cutsByWall.get(wall.id) ?? []
     const extent = extents.get(wall.id) ?? nominalExtent(wall)
-    const plumb = wallTopFunction(wall, level, roofs, physicalSpan(extent), planesSurface)
-    const wt = wall.leanDeg ? { ...plumb, top: leaningTop(wall, plumb.top) } : plumb
+    const about = `${wall.topProfile && wall.topProfile.kind !== 'FLAT' ? above : tagOf(level)}|${JSON.stringify(extent)}|${JSON.stringify(openings)}`
+    const { wt, r } = keptFor(wall, 'wall', about, () => {
+      const plumb = wallTopFunction(wall, level, roofs, physicalSpan(extent), planesSurface)
+      const top = wall.leanDeg ? { ...plumb, top: leaningTop(wall, plumb.top) } : plumb
+      return { wt: top, r: compileWall({ wall, level, openings, top: top.top, topBreaks: top.breaks, extent }) }
+    })
     diagnostics.push(...wt.diagnostics)
-    const r = compileWall({ wall, level, openings, top: wt.top, topBreaks: wt.breaks, extent })
     diagnostics.push(...r.diagnostics)
     if (r.wallTriangles.length === 0) continue
     // 1434: at a corner the end of one wall lies in the face of the other, and is finished as that face is. It stays a
     // part of the wall's own closed solid; a mesh of its own only says what it is made of.
     const ends = wall.kind === 'EXTERIOR' ? [...cornerFinishes(wall, r.frame, r.wallTriangles), ...roomFace(wall, r.frame, r.wallTriangles)] : []
     const finished = new Set(ends.flatMap((e) => e.triangles))
-    for (const e of [{ materialId: materialOf(wall), triangles: finished.size > 0 ? r.wallTriangles.filter((t) => !finished.has(t)) : r.wallTriangles }, ...ends]) {
+    const plain: FacePart[] = [{ materialId: materialOf(wall), triangles: finished.size > 0 ? r.wallTriangles.filter((t) => !finished.has(t)) : r.wallTriangles }, ...ends]
+    const finishes = (regionsByWall.get(wall.id) ?? []).filter(inFace).sort((x, y) => (x.layer ?? 0) - (y.layer ?? 0))
+    const faces = finishes.length === 0 ? plain : keptFor(wall, 'faces', `${about}|${tagsOf(finishes)}|${materialOf(wall)}|${ends.map((e) => `${e.materialId}*${tagsOf(e.triangles)}`).join(';')}`, () => facesFinished(plain, model, finishes, extent))
+    for (const e of faces) {
       meshes.push({
         objectId: wall.id,
         objectKind: 'wall',
@@ -310,6 +321,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
         solidId: wall.id,
         structural: true,
         materialId: e.materialId,
+        ...(e.surfaceRegionId !== undefined ? { surfaceRegionId: e.surfaceRegionId } : {}),
         triangles: e.triangles,
       })
     }
@@ -356,7 +368,8 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       if (!primary) continue
       const win = windowByOpening.get(o.id)
       if (win) {
-        for (const piece of compileWindowFill(win, fillSpans.get(o.id) ?? o, r.frame)) {
+        const span = fillSpans.get(o.id) ?? o
+        for (const piece of keptFor(win, 'fill', `${tagOf(wall)}|${tagOf(level)}|${JSON.stringify(span)}`, () => compileWindowFill(win, span, r.frame))) {
           meshes.push({
             objectId: win.id,
             objectKind: 'window',
@@ -374,7 +387,8 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       }
       const door = doorByOpening.get(o.id)
       if (door) {
-        for (const piece of compileDoorFill(door, fillSpans.get(o.id) ?? o, r.frame).pieces) {
+        const span = fillSpans.get(o.id) ?? o
+        for (const piece of keptFor(door, 'fill', `${tagOf(wall)}|${tagOf(level)}|${JSON.stringify(span)}`, () => compileDoorFill(door, span, r.frame).pieces)) {
           meshes.push({
             objectId: door.id,
             objectKind: 'door',
@@ -393,8 +407,9 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     }
     // Finish regions on this wall's faces: skins clipped to the wall's real material (its top, its cut openings).
     for (const region of regionsByWall.get(wall.id) ?? []) {
+      if (inFace(region)) continue
       const cuts = openings.filter((o) => r.cutOpeningIds.includes(o.id))
-      const tris = compileSurfaceRegion(region, wall, level, { top: wt.top, topBreaks: wt.breaks, openings: cuts, extent })
+      const tris = keptFor(region, 'region', `${tagOf(wall)}|${about}`, () => compileSurfaceRegion(region, wall, level, { top: wt.top, topBreaks: wt.breaks, openings: cuts, extent }))
       if (tris.length === 0) continue
       meshes.push({
         objectId: region.id,
@@ -415,12 +430,15 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   for (const solid of byId(model.linearSolids)) {
     const level = levelOf(solid.levelId, solid.id)
     if (!level) continue
-    const tris = compileLinearSolid(solid)
+    const tris = keptFor(solid, 'solid', '', () => compileLinearSolid(solid))
     if (tris.length === 0) {
       diagnostics.push({ code: 'LINEAR_SOLID_DEGENERATE', severity: 'ERROR', message: `linear solid ${solid.id}: its ends coincide, so there is nothing to extrude`, objectId: solid.id })
       continue
     }
-    meshes.push({
+    // boards under it: its underside is theirs
+    const under = solid.soffitMaterialId ? tris.filter(facesDown) : []
+    const own = under.length > 0 ? tris.filter((t) => !facesDown(t)) : tris
+    for (const [materialId, triangles] of [[solid.materialId, own], [solid.soffitMaterialId, under]] as const) if (materialId && triangles.length > 0) meshes.push({
       objectId: solid.id,
       objectKind: 'linearSolid',
       part: 'LINEAR_SOLID',
@@ -429,15 +447,15 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       ...(solid.hostId !== undefined ? { hostWallId: model.walls.some((w) => w.id === solid.hostId) ? solid.hostId : undefined } : {}),
       // A member whose role is a column, a post, a beam, … is structure; an unclassified facade member is not.
       structural: solid.role !== undefined && STRUCTURAL_MEMBER_ROLES.includes(solid.role),
-      materialId: solid.materialId,
-      triangles: tris,
+      materialId,
+      triangles,
     })
   }
 
   for (const slab of byId(model.slabs)) {
     const level = levelOf(slab.levelId, slab.id)
     if (!level) continue
-    const tris = compileSlab(slab, level)
+    const tris = keptFor(slab, 'solid', `${tagOf(level)}`, () => compileSlab(slab, level))
     if (!tris) {
       diagnostics.push({ code: 'POLYGON_NOT_TRIANGULATED', severity: 'ERROR', message: `slab ${slab.id}: polygon could not be triangulated`, objectId: slab.id })
       continue
@@ -451,12 +469,12 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   for (const [id, { roof, geometry }] of [...roofs.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const level = levels.get(roof.levelId)!
     const openings = roofOpeningsByRoof.get(id) ?? []
-    const r = compileRoofTriangles(roof, level, openings)
+    const r = keptFor(roof, 'roof', `${tagOf(level)}|${tagsOf(openings)}`, () => compileRoofTriangles(roof, level, openings))
     meshes.push({ objectId: id, objectKind: 'roof', part: 'ROOF', levelId: roof.levelId, solidId: id, structural: true, materialId: materialOf(roof), triangles: r.triangles })
     // v3.60.0: the roof's module, laid from the same geometry: its rafters, its battens, its sheet metal — the roof's
     // own parts (they hide, isolate and answer with it), never structural solids of the closure audit
     if (roof.assembly) {
-      const built = compileRoofAssembly(roof, geometry, openings)
+      const built = keptFor(roof, 'module', `${tagOf(level)}|${tagsOf(openings)}`, () => compileRoofAssembly(roof, geometry, openings))
       for (const [part, tag, tris] of [['ROOF_RAFTER', 'rafters', built.rafters], ['ROOF_BATTEN', 'battens', built.battens], ['ROOF_FLASHING', 'flashing', built.flashing]] as const) {
         if (tris.length > 0) meshes.push({ objectId: id, objectKind: 'roof', part, levelId: roof.levelId, solidId: `${id}:${tag}`, structural: false, materialId: materialOf(roof), triangles: tris })
       }
@@ -466,14 +484,8 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       const part = trim.kind === 'VERGE_CAP' ? 'ROOF' : 'ROOF_TRIM'
       // v3.55.5: a fascia band with a soffit — its downward faces (a canopy's underside) drawn in the soffit's finish
       const soffit = trim.kind === 'FASCIA' ? roof.edgeMembers?.fascia?.soffitMaterialId : undefined
-      const down = (t: Triangle): boolean => {
-        const ux = t.b.x - t.a.x, uy = t.b.y - t.a.y, uz = t.b.z - t.a.z
-        const vx = t.c.x - t.a.x, vy = t.c.y - t.a.y, vz = t.c.z - t.a.z
-        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
-        return ny < -0.9 * Math.hypot(nx, ny, nz)
-      }
-      const under = soffit ? trim.triangles.filter(down) : []
-      meshes.push({ objectId: id, objectKind: 'roof', part, levelId: roof.levelId, solidId: trim.id, structural: true, materialId: trim.materialId ?? materialOf(roof), triangles: soffit ? trim.triangles.filter((t) => !down(t)) : trim.triangles })
+      const under = soffit ? trim.triangles.filter(facesDown) : []
+      meshes.push({ objectId: id, objectKind: 'roof', part, levelId: roof.levelId, solidId: trim.id, structural: true, materialId: trim.materialId ?? materialOf(roof), triangles: soffit ? trim.triangles.filter((t) => !facesDown(t)) : trim.triangles })
       if (soffit && under.length > 0) meshes.push({ objectId: id, objectKind: 'roof', part, levelId: roof.levelId, solidId: trim.id, structural: true, materialId: soffit, triangles: under })
     }
     for (const o of openings) {
@@ -485,7 +497,8 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       meshes.push({ objectId: o.id, objectKind: 'roofOpening', part: 'ROOF_REVEAL', levelId: roof.levelId, solidId: id, hostRoofId: id, openingId: o.id, structural: true, materialId: materialOf(roof), triangles: reveal })
       const rl = rooflightByOpening.get(o.id)
       if (rl) {
-        for (const piece of compileRooflightFill(rl, o, geometry, roof, collarRoomOf(o))) {
+        const room = collarRoomOf(o)
+        for (const piece of keptFor(rl, 'fill', `${tagOf(roof)}|${tagOf(level)}|${tagOf(o)}|${room}`, () => compileRooflightFill(rl, o, geometry, roof, room))) {
           meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: roof.levelId, solidId: piece.motion ? `${rl.id}:${piece.part}:${piece.motion.group}` : `${rl.id}:${piece.part}`, hostRoofId: id, openingId: o.id, structural: false, materialId: piece.part === 'ROOF_TRIM' ? materialOf(roof) : (frameOf(rl, piece.part) ?? materialOf(rl)), triangles: piece.triangles, ...(piece.motion ? { motion: piece.motion } : {}) })
         }
       }
@@ -496,16 +509,16 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     const level = levelOf(b.levelId, b.id)
     if (!level) continue
     if (b.soffitMaterialId) {
-      const parts = compileBalconyParts(b, level)
+      const parts = keptFor(b, 'parts', `${tagOf(level)}`, () => compileBalconyParts(b, level))
       meshes.push({ objectId: b.id, objectKind: 'balcony', part: 'BALCONY', levelId: b.levelId, solidId: b.id, structural: true, materialId: materialOf(b), triangles: parts.slab })
       meshes.push({ objectId: b.id, objectKind: 'balcony', part: 'BALCONY', levelId: b.levelId, solidId: b.id, structural: true, materialId: b.soffitMaterialId, triangles: parts.soffit })
-    } else meshes.push({ objectId: b.id, objectKind: 'balcony', part: 'BALCONY', levelId: b.levelId, solidId: b.id, structural: true, materialId: materialOf(b), triangles: compileBalcony(b, level) })
+    } else meshes.push({ objectId: b.id, objectKind: 'balcony', part: 'BALCONY', levelId: b.levelId, solidId: b.id, structural: true, materialId: materialOf(b), triangles: keptFor(b, 'solid', `${tagOf(level)}`, () => compileBalcony(b, level)) })
   }
 
   for (const r of byId(model.railings)) {
     const level = levelOf(r.levelId, r.id)
     if (!level) continue
-    for (const piece of compileRailing(r, level)) {
+    for (const piece of keptFor(r, 'solid', `${tagOf(level)}`, () => compileRailing(r, level))) {
       meshes.push({ objectId: r.id, objectKind: 'railing', part: piece.part, levelId: r.levelId, solidId: `${r.id}:${piece.part}`, structural: false, materialId: materialOf(r), triangles: piece.triangles })
     }
   }
@@ -513,7 +526,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   for (const t of byId(model.terraces)) {
     const level = levelOf(t.levelId, t.id)
     if (!level) continue
-    const tris = compileTerrace(t, level)
+    const tris = keptFor(t, 'solid', `${tagOf(level)}`, () => compileTerrace(t, level))
     if (!tris) {
       diagnostics.push({ code: 'POLYGON_NOT_TRIANGULATED', severity: 'ERROR', message: `terrace ${t.id}: polygon could not be triangulated`, objectId: t.id })
       continue
@@ -528,20 +541,20 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     const baseSlab = t.cover?.kind === 'SLABS' || t.cover?.border !== undefined ? model.slabs.find((sl) => sl.levelId === t.levelId && sl.materialId !== undefined) : undefined
     meshes.push({ objectId: t.id, objectKind: 'terrace', part: 'TERRACE', levelId: t.levelId, solidId: t.id, structural: true, materialId: baseSlab ? materialOf(baseSlab) : materialOf(t), triangles: tris })
     // v3.55.4: the covering, piece by piece (boards or slabs), on the platform
-    const cover = compileTerraceCover(t, level)
+    const cover = keptFor(t, 'cover', `${tagOf(level)}`, () => compileTerraceCover(t, level))
     if (cover.length > 0) meshes.push({ objectId: t.id, objectKind: 'terrace', part: 'TERRACE_COVER', levelId: t.levelId, solidId: `${t.id}:cover`, structural: false, materialId: materialOf(t), triangles: cover })
   }
 
   for (const c of byId(model.chimneys)) {
     const level = levelOf(c.levelId, c.id)
     if (!level) continue
-    meshes.push({ objectId: c.id, objectKind: 'chimney', part: 'CHIMNEY', levelId: c.levelId, solidId: c.id, structural: true, materialId: materialOf(c), triangles: compileChimney(c, level) })
+    meshes.push({ objectId: c.id, objectKind: 'chimney', part: 'CHIMNEY', levelId: c.levelId, solidId: c.id, structural: true, materialId: materialOf(c), triangles: keptFor(c, 'solid', `${tagOf(level)}`, () => compileChimney(c, level)) })
   }
 
   for (const room of byId(model.rooms)) {
     const level = levelOf(room.levelId, room.id)
     if (!level) continue
-    const tris = compileRoomFloor(room, level)
+    const tris = keptFor(room, 'solid', `${tagOf(level)}`, () => compileRoomFloor(room, level))
     if (!tris) {
       diagnostics.push({ code: 'POLYGON_NOT_TRIANGULATED', severity: 'ERROR', message: `room ${room.id}: polygon could not be triangulated`, objectId: room.id })
       continue
@@ -555,14 +568,14 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     if (s.kind === 'FLIGHTS') {
       const to = levelOf(s.toLevelId, s.id)
       if (!to) continue
-      const r = compileStair(s, level, to)
+      const r = keptFor(s, 'solid', `${tagOf(level)}|${tagOf(to)}`, () => compileStair(s, level, to))
       if (!r.ok) {
         diagnostics.push({ code: 'STAIR_NOT_LAID_OUT', severity: 'ERROR', message: `stair ${s.id} could not be laid out: ${r.issues.join('; ')}`, objectId: s.id })
         continue
       }
       meshes.push({ objectId: s.id, objectKind: 'stair', part: 'STAIR_STEP', levelId: s.levelId, solidId: s.id, structural: true, materialId: materialOf(s), triangles: r.triangles })
       // v3.55.8: its balustrade, when the model states one
-      const bal = compileStairBalustrade(s, level, to)
+      const bal = keptFor(s, 'balustrade', `${tagOf(level)}|${tagOf(to)}`, () => compileStairBalustrade(s, level, to))
       if (bal.posts.length > 0) meshes.push({ objectId: s.id, objectKind: 'stair', part: 'RAILING_POST', levelId: s.levelId, solidId: `${s.id}:balustrade-posts`, structural: false, triangles: bal.posts })
       if (bal.rails.length > 0) meshes.push({ objectId: s.id, objectKind: 'stair', part: 'RAILING_RAIL', levelId: s.levelId, solidId: `${s.id}:balustrade-rail`, structural: false, triangles: bal.rails })
       continue
@@ -595,7 +608,7 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
     const level = levelOf(plane.levelId, plane.id)
     if (!level) continue
     const openings = byId(model.roofOpenings.filter((o) => o.roofId === plane.id))
-    const r = compileRoofPlane(plane, openings)
+    const r = keptFor(plane, 'solid', tagsOf(openings), () => compileRoofPlane(plane, openings))
     if (r.triangles.length === 0) {
       diagnostics.push({ code: 'ROOF_PLANE_NOT_TRIANGULATED', severity: 'ERROR', message: `roof plane ${plane.id}: its region could not be tessellated`, objectId: plane.id })
       continue
@@ -611,8 +624,8 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
       meshes.push({ objectId: o.id, objectKind: 'roofOpening', part: 'ROOF_REVEAL', levelId: plane.levelId, solidId: plane.id, hostRoofId: plane.id, openingId: o.id, structural: true, materialId: materialOf(plane), triangles: reveal })
       const rl = rooflightByPlaneOpening.get(o.id)
       if (rl) {
-        const g = planeAsRoofGeometry(plane)
-        for (const piece of compileRooflightFill(rl, o, g, PLANE_ROOF_STANDIN, collarRoomOf(o))) {
+        const room = collarRoomOf(o)
+        for (const piece of keptFor(rl, 'fill', `${tagOf(plane)}|${tagOf(o)}|${room}`, () => compileRooflightFill(rl, o, planeAsRoofGeometry(plane), PLANE_ROOF_STANDIN, room))) {
           meshes.push({ objectId: rl.id, objectKind: 'rooflight', part: piece.part, levelId: plane.levelId, solidId: piece.motion ? `${rl.id}:${piece.part}:${piece.motion.group}` : `${rl.id}:${piece.part}`, hostRoofId: plane.id, openingId: o.id, structural: false, materialId: piece.part === 'ROOF_TRIM' ? materialOf(plane) : (frameOf(rl, piece.part) ?? materialOf(rl)), triangles: piece.triangles, ...(piece.motion ? { motion: piece.motion } : {}) })
         }
       }
@@ -658,10 +671,10 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
   for (const panel of byId(model.wallPanels)) {
     if (!levelOf(panel.levelId, panel.id)) continue
     if (panel.liningMaterialId) {
-      const parts = compileWallPanelParts(panel)
+      const parts = keptFor(panel, 'parts', '', () => compileWallPanelParts(panel))
       meshes.push({ objectId: panel.id, objectKind: 'wallPanel', part: 'WALL_PANEL', levelId: panel.levelId, solidId: panel.id, structural: true, materialId: materialOf(panel), triangles: parts.main })
       meshes.push({ objectId: panel.id, objectKind: 'wallPanel', part: 'WALL_PANEL', levelId: panel.levelId, solidId: panel.id, structural: true, materialId: panel.liningMaterialId, triangles: parts.lining })
-    } else meshes.push({ objectId: panel.id, objectKind: 'wallPanel', part: 'WALL_PANEL', levelId: panel.levelId, solidId: panel.id, structural: true, materialId: materialOf(panel), triangles: compileWallPanel(panel) })
+    } else meshes.push({ objectId: panel.id, objectKind: 'wallPanel', part: 'WALL_PANEL', levelId: panel.levelId, solidId: panel.id, structural: true, materialId: materialOf(panel), triangles: keptFor(panel, 'solid', '', () => compileWallPanel(panel)) })
   }
   for (const p of byId(model.platforms)) {
     const level = levelOf(p.levelId, p.id)
@@ -707,15 +720,35 @@ export function compileBuilding(model: CanonicalBuildingModel): CompiledScene {
 
   // 1435: colour last, when everything stands
   const finished = coloured(leaned(meshes, model), model)
-  let bounds: Bounds | null = null
   let triangleCount = 0
   const objects = new Set<string>()
   for (const m of finished) {
-    bounds = boundsOfTriangles(m.triangles, bounds ?? undefined)
     triangleCount += m.triangles.length
     objects.add(m.objectId)
   }
-  return { modelId: model.id, meshes: finished, diagnostics, bounds, stats: { triangleCount, meshCount: finished.length, objectCount: objects.size } }
+  // the box round all of it is for whoever asks: while a house is edited nobody does
+  let box: Bounds | null | undefined
+  return {
+    modelId: model.id,
+    meshes: finished,
+    diagnostics,
+    get bounds(): Bounds | null {
+      if (box === undefined) {
+        box = null
+        for (const m of finished) box = boundsOfTriangles(m.triangles, box ?? undefined)
+      }
+      return box
+    },
+    stats: { triangleCount, meshCount: finished.length, objectCount: objects.size },
+  }
+}
+
+/** Whether a triangle is part of an underside. */
+function facesDown(t: Triangle): boolean {
+  const ux = t.b.x - t.a.x, uy = t.b.y - t.a.y, uz = t.b.z - t.a.z
+  const vx = t.c.x - t.a.x, vy = t.c.y - t.a.y, vz = t.c.z - t.a.z
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+  return ny < -0.9 * Math.hypot(nx, ny, nz)
 }
 
 /** Stage R: does a chimney stand through one of these planes (its middle on the plane, its top above it there)? */

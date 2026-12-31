@@ -15,16 +15,17 @@
  * 11. near colours (v3.55.8): two finishes of one class a hair's breadth apart in colour are one (`unifyNearColours`);
  * 12. heads (v3.55.8): a storey's opening heads a few centimetres off its common head align to it (`alignOpeningHeads`);
  * 13. rooflights (v3.55.8): one product read several times takes one size, and a row one line (`unifyRooflights`).
+ * 14. roof bands (1439), before the copings: a flat roof's deep edge band over an open zone is a beam (`detachRoofBands`).
  * Stage R (v3.62.0), first of all: a wing's gable stated as planes whose ridge ends on another gable's side
  * runs on into it along valleys, and the two are ONE roof — a ROOF assembly of planes (`joinRoofSystems`); the roof
  * modules are then given to it as to any pitched roof (`assignRoofAssemblies`).
  *
  * Each rule leaves the model as it was where it does not apply, or where its result would not validate.
  */
-import { validateModel, joinRoofSystems, alignOpeningHeads, alignParapetBands, assignParapetCopings, assignRoofAssemblies, unifyNearColours, unifyRooflights, assignChimneyCrowns, assignStairBalustrades, assignJoineryModules, assignTerraceCovers, classifyFinishes, type CanonicalBuildingModel, type FinishAssignment, type JoineryAssignment, type RoofJoinRecord, type RoofJoinRefusal } from '@buildapp/model'
+import { validateModel, beamsCoped, bandRoofOf, detachRoofBands, joinRoofSystems, alignOpeningHeads, alignParapetBands, assignParapetCopings, assignRoofAssemblies, unifyNearColours, unifyRooflights, assignChimneyCrowns, assignStairBalustrades, assignJoineryModules, assignTerraceCovers, classifyFinishes, type CanonicalBuildingModel, type FinishAssignment, type JoineryAssignment, type RoofJoinRecord, type RoofJoinRefusal } from '@buildapp/model'
 import { unifyGableFrames, type GableFrameUnification } from './gable-frames.js'
 import { unifyGroundBase, type GroundBase } from './ground-base.js'
-import { tidyFinishRegions, seatFinishRegions, type FinishTidy } from './finish-regions.js'
+import { tidyFinishRegions, mergeFinishRegions, seatFinishRegions, type FinishTidy } from './finish-regions.js'
 import { closePartitionGaps, type PartitionClosure } from './partition-gaps.js'
 
 export type DeliveryRulesRecord = { roofAssemblies: string[]; roofJoins?: { joined: RoofJoinRecord[]; refused: RoofJoinRefusal[]; grouped: string[] }; joinery: JoineryAssignment[]; gableFrames: GableFrameUnification[]; groundBase: GroundBase; finishes: FinishTidy[]; finishClasses: FinishAssignment[]; chimneyCrowns: string[]; terraceCovers: string[]; parapetBands: string[]; stairBalustrades: string[]; partitions: PartitionClosure[]; nearColours: Array<{ materialId: string; to: string }>; heads: string[]; rooflights: string[]; seated: string[]; copings: string[] }
@@ -37,12 +38,14 @@ export function applyDeliveryRules(model: CanonicalBuildingModel): { model: Cano
   const frames = unifyGableFrames(joinery.model)
   const base = unifyGroundBase(frames.model)
   const finishes = tidyFinishRegions(base.model)
-  const seats = seatFinishRegions(finishes.model)
+  const seats = seatFinishRegions(mergeFinishRegions(finishes.model).model)
   const classes = classifyFinishes(seats.model)
   const crowns = assignChimneyCrowns(classes.model)
   const covers = assignTerraceCovers(crowns.model)
   const bands = alignParapetBands(covers.model)
-  const copings = assignParapetCopings(bands.model)
+  // 1439: a deep band over an open zone is a beam of its own, and the roof ends behind it
+  const beams = detachRoofBands(bands.model)
+  const copings = assignParapetCopings(beamsCoped(beams.model, beams.detached), new Set(beams.detached.map(bandRoofOf)))
   const built = assignRoofAssemblies(copings.model)
   const rails = assignStairBalustrades(built.model)
   const parts = closePartitionGaps(rails.model)

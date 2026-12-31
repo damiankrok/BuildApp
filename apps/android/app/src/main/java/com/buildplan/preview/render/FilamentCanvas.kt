@@ -80,8 +80,24 @@ class FilamentCanvas(context: Context, val surfaceKind: RenderSurfaceKind = Rend
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return
         val surface = (view as? SurfaceView)?.holder?.surface ?: return
         if (!surface.isValid) return
-        surface.setFrameRate(if (slow) SLOW_FRAME_RATE else 0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        surface.setFrameRate(if (slow) SLOW_FRAME_RATE else if (evenFrames) EVEN_FRAME_RATE else 0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
     }
+
+    /**
+     * While the house is edited it is drawn sixty times a second at most, on a panel of any rate (1439): a hundred and
+     * twenty is twice the heat for a movement nobody sees smoother, and a warm phone slows down to fewer than sixty.
+     */
+    fun preferEvenFrames(even: Boolean) {
+        if (even == evenFrames) return
+        evenFrames = even
+        lastFrameNanos = 0L
+        if (slowFrames || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return
+        val surface = (view as? SurfaceView)?.holder?.surface?.takeIf { it.isValid } ?: return
+        surface.setFrameRate(if (even) EVEN_FRAME_RATE else 0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+    }
+
+    private var evenFrames = false
+    private var lastFrameNanos = 0L
 
     /** Ask for the next frames to be drawn: something the picture depends on changed outside [onFrame]. */
     fun requestRender() {
@@ -92,6 +108,10 @@ class FilamentCanvas(context: Context, val surfaceKind: RenderSurfaceKind = Rend
         override fun doFrame(frameTimeNanos: Long) {
             if (destroyed) return
             choreographer.postFrameCallback(this)
+            if (evenFrames) {
+                if (FramePace.skips(frameTimeNanos - lastFrameNanos)) return
+                lastFrameNanos = frameTimeNanos
+            }
             diagnostics.frameCallbacks.incrementAndGet()
             val wanted = onFrame?.invoke(frameTimeNanos) ?: 0
             if (wanted > pendingFrames) pendingFrames = wanted
@@ -194,6 +214,7 @@ class FilamentCanvas(context: Context, val surfaceKind: RenderSurfaceKind = Rend
 
         /** The frame rate asked for while the house turns by itself. */
         private const val SLOW_FRAME_RATE = 30f
+        private const val EVEN_FRAME_RATE = 60f
 
         /** A summary line every few seconds of drawing is enough to follow a session in logcat. */
         private const val LOG_EVERY_FRAMES = 300L

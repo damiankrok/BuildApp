@@ -917,6 +917,8 @@ export const LinearSolidSchema = z
     startCut: MemberCutSchema.optional(),
     endCut: MemberCutSchema.optional(),
     materialId: IdSchema,
+    /** 1439 (additive): what its underside is clad in, when it is not its own material (boards under a beam). */
+    soffitMaterialId: IdSchema.optional(),
   })
   .strict()
 export type LinearSolid = z.infer<typeof LinearSolidSchema>

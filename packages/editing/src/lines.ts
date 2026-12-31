@@ -16,10 +16,20 @@ const LEFT_OUT: ReadonlySet<GeometryPart> = new Set<GeometryPart>(['TERRACE_COVE
 export function withoutPieces(model: CanonicalBuildingModel): CanonicalBuildingModel {
   return {
     ...model,
-    roofs: model.roofs.map((r) => (r.assembly ? { ...r, assembly: undefined } : r)),
-    terraces: model.terraces.map((t) => (t.cover ? { ...t, cover: undefined } : t)),
-    assemblies: model.assemblies.map((a) => (a.kind === 'ROOF' && a.module ? { ...a, module: undefined } : a)),
+    roofs: model.roofs.map((r) => (r.assembly ? bare(r, () => ({ ...r, assembly: undefined })) : r)),
+    terraces: model.terraces.map((t) => (t.cover ? bare(t, () => ({ ...t, cover: undefined })) : t)),
+    assemblies: model.assemblies.map((a) => (a.kind === 'ROOF' && a.module ? bare(a, () => ({ ...a, module: undefined })) : a)),
   }
+}
+
+/** The same record without its covering is the same record every time, so what was compiled of it stands. */
+const bared = new WeakMap<object, object>()
+function bare<T extends object>(of: T, make: () => T): T {
+  const known = bared.get(of)
+  if (known) return known as T
+  const made = make()
+  bared.set(of, made)
+  return made
 }
 
 const sameTriangles = (a: readonly Triangle[], b: readonly Triangle[]): boolean => {

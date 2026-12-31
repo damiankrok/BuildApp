@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { compileBuilding, type CompiledScene } from '@buildapp/geometry'
-import { buildMobileSceneBundle, serializeBundle } from '@buildapp/mobile-scene'
+import { buildMobileSceneBundle, mobileSceneText, serializeBundle } from '@buildapp/mobile-scene'
 import { findObject, loadModel, OBJECT_COLLECTIONS, parseModel, serializeModel, type CanonicalBuildingModel } from '@buildapp/model'
 import type { Refusal } from './editor.js'
 import { featureLines, sceneDifference, storeyDifference, withoutPieces } from './lines.js'
@@ -301,7 +301,8 @@ export class HouseEditorEngine {
     const r = performEdit(model, edit, this.nextSerial)
     if (!r.ok) throw new Refused(r.refusal)
     const before = lightScene(model)
-    const after = lightScene(r.model)
+    // the edit has been checked: it brings no error the house did not have
+    const after = lightScene(r.model, before.meshes.length > 0)
     const d = sceneDifference(before, after)
     const whole = storey === WHOLE_HOUSE
     const told = storey === undefined ? null : storeyDifference(before, after, d, whole ? null : storey)
@@ -452,7 +453,7 @@ export class HouseEditorEngine {
       return
     }
     const compiled = scene ?? this.fullScene(this.now.model)
-    writeWhole(sceneFile, serializeBundle(buildMobileSceneBundle(this.now.model, { scene: compiled })))
+    writeWhole(sceneFile, mobileSceneText(this.now.model, { scene: compiled }))
     writeWhole(modelFile, serializeModel(this.now.model))
   }
 

@@ -2208,7 +2208,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun aliveStep(nowMs: Long, frameMs: Long): Boolean {
         // the frame clock always runs: a lift or a wave under way finishes whatever holds the house
         if (frameMs > 0) motionClockMs += frameMs.coerceAtMost(com.buildplan.preview.camera.Turntable.MAX_FRAME_MS)
-        val left = nowMs - aliveTouchMs >= com.buildplan.preview.presentation.Sway.MAX_MS
+        // While the house is edited the garden round it lives only near a touch: every frame of it is a whole picture drawn (1439).
+        val left = nowMs - aliveTouchMs >= if (houseEditing) EDIT_REST_MS else com.buildplan.preview.presentation.Sway.MAX_MS
         // Time is up, but never in mid-gesture: the wave runs out and the window shuts before the house rests.
         val able = !aliveHeld && !isEntering && scene != null && !nothingShown
         val running = able && (!left || com.buildplan.preview.presentation.RoofRipple.progress(rippleClockMs) !=
@@ -2824,6 +2825,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
         /** v3.57.0: the scenery moves at most this often. */
         const val SCENERY_FRAME_MS = 33L
+
+        /** While the house is edited its surroundings move on for this long after a touch, and then stand still. */
+        const val EDIT_REST_MS = 6_000L
 
         /** v3.56.0: the look last chosen. */
 

@@ -1554,10 +1554,10 @@
     "asset": "marcowki-c-v35501.scene.json",
     "modelId": "m-analysis-m2fa281446a8ca",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "51f798aa0615c99b6627a1500e33880fe1039f366abf7e7f3c2ea4949a15221e",
-    "meshCount": 273,
-    "triangleCount": 19120,
-    "objectCount": 130
+    "contentHash": "ce5606886046f80ba55684ee7943e7100bdd27d36b4274cf3cceb213cbf02c96",
+    "meshCount": 274,
+    "triangleCount": 18452,
+    "objectCount": 131
   },
   {
     "key": "dom-w-mystkowie",
@@ -1566,10 +1566,10 @@
     "asset": "dom-w-mystkowie.scene.json",
     "modelId": "m-dom-w-mystkowie",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "fda45ce8b0aafdf668a5ee5ec077fc10a4955bc40b2809113ec37537cee15242",
-    "meshCount": 273,
-    "triangleCount": 19120,
-    "objectCount": 130,
+    "contentHash": "12f127dcf426ffefea3dcadcc1f5da3c31f31f00184548fc5d89144cc2ec2d30",
+    "meshCount": 274,
+    "triangleCount": 18452,
+    "objectCount": 131,
     "showcase": {
       "title": "Dom w Mystkowie",
       "subtitle": "Dom pokazowy — możesz go zmieniać, jak chcesz",
@@ -1719,10 +1719,10 @@
     "asset": "bakopy-g2e-v3620.scene.json",
     "modelId": "m-analysis-mbb9288266b05e",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "8e1d248a66cc70458433fd9b1072bffe3e4ac8c804ae1dabe9f7d06cbafcb91f",
-    "meshCount": 290,
-    "triangleCount": 20528,
-    "objectCount": 142
+    "contentHash": "b2ad1d79d03d9afa1cf4bd39164c53f95e1da1ada9647d4633373a36e70432cc",
+    "meshCount": 294,
+    "triangleCount": 19833,
+    "objectCount": 139
   },
   {
     "key": "lucernie-v3630",
@@ -1731,10 +1731,10 @@
     "asset": "lucernie-v3630.scene.json",
     "modelId": "m-analysis-m176211e82a669",
     "modelSchemaVersion": "1.9.0",
-    "contentHash": "75040607b0bf65c365ac20bd5dd95ec2a06bf28ce848f2c906c4a962615a237b",
+    "contentHash": "e34870a7799039b7158d765eeb40f0ee5923a19c1f959ff13c8c5ecd49ddb13e",
     "meshCount": 218,
-    "triangleCount": 12726,
-    "objectCount": 93
+    "triangleCount": 12872,
+    "objectCount": 90
   },
   {
     "key": "rukoli-v3630",

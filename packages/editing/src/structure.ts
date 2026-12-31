@@ -2,7 +2,7 @@
  * What carries and what is hung: columns, beams and canopies. A column reaches what is over it and keeps reaching it
  * wherever it is put; a beam takes its columns along; a canopy is a plate on the wall, with columns when it has any.
  */
-import type { LinearSolid, Platform, Vec2, Wall } from '@buildapp/model'
+import { BAND_IS_BEAM_M, beamCoping, beamsAlong, COPING_SHEET_M, type LinearSolid, type Platform, type Vec2, type Wall } from '@buildapp/model'
 import type { Addition, EditResult, KindEditor, Refusal } from './editor.js'
 import { carries, flat, footAt, footOf, groundAt, headAt, headOf, isColumn, isLevel, isUpright, membersHit, overColumn, overhead, reachAgain, spreadOf, stanceOf, standing, withoutMembers, type Member, type Stance } from './carried.js'
 import { floorOf, freeSides, inside, outlineFrom, reachOf, refloor, sideControls, solidAt, type Floor } from './floors.js'
@@ -10,6 +10,7 @@ import { against, carryUnder, drawnAlong, dropFloor, groundLevel, hostWall, isDo
 import { freshId } from './ids.js'
 import { joined, jointOf, jointsFor, postOf, unjoined } from './joints.js'
 import { covers } from './roof-carry.js'
+import { recope } from './roofs.js'
 import { wallNormal } from './roof-net.js'
 import { clearAround } from './snapping.js'
 import { add2, at3, boxLines, clamp, dot2, drawn, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, r6, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec, type Snap } from './roof-kit.js'
@@ -255,6 +256,39 @@ const headingOf = (s: Member): number => {
   return r6(a > 90 + 1e-9 ? a - 180 : a <= -90 + 1e-9 ? a + 180 : a)
 }
 
+/** The long sides of a deep beam that lies along the house, each to be drawn out by itself: which way each faces. */
+function sidesOf(s: Member): Array<{ key: string; out: Vec2 }> {
+  const [u] = [unit2(sub2(flat(s.end), flat(s.start)))]
+  if (s.depth < BAND_IS_BEAM_M || Math.max(Math.abs(u.x), Math.abs(u.z)) < 1 - 1e-6) return []
+  return Math.abs(u.x) > 0.5 ? [{ key: 'edgeMinZ', out: { x: 0, z: -1 } }, { key: 'edgeMaxZ', out: { x: 0, z: 1 } }] : [{ key: 'edgeMinX', out: { x: -1, z: 0 } }, { key: 'edgeMaxX', out: { x: 1, z: 0 } }]
+}
+
+/** The sheet metal over every beam that is another in [after] than in [before], laid again. */
+export function metalFollowed(before: Model, after: Model): Model {
+  const was = new Map(before.linearSolids.map((s) => [s.id, s]))
+  const ids = [...new Set(before.linearSolids.flatMap((s) => (s.role === 'COPING' && s.hostId !== undefined && was.get(s.hostId)?.role === 'BEAM' ? [s.hostId] : [])))]
+  const other = ids.filter((id) => { const now = after.linearSolids.find((s) => s.id === id); return now !== was.get(id) && JSON.stringify(now) !== JSON.stringify(was.get(id)) })
+  if (other.length === 0) return after
+  const laid = metalFollows(before, after, other)
+  return JSON.stringify(laid.linearSolids) === JSON.stringify(after.linearSolids) ? after : laid
+}
+
+/** The sheet metal over the beams [ids] laid again on them as they lie now, and on the flat roofs they close or closed. */
+function metalFollows(before: Model, draft: Model, ids: readonly string[]): Model {
+  const metal = before.linearSolids.filter((s) => s.role === 'COPING' && s.hostId !== undefined && ids.includes(s.hostId))
+  if (metal.length === 0) return draft
+  let out = { ...draft, linearSolids: draft.linearSolids.filter((s) => !metal.some((x) => x.id === s.id)) }
+  for (const id of ids) {
+    const own = metal.filter((s) => s.hostId === id)
+    const now = out.linearSolids.find((s) => s.id === id)
+    if (!now || own.length === 0) continue
+    const skirt = own.find((s) => !s.id.endsWith('coping-cap'))
+    out = put(out, 'linearSolids', ...beamCoping(out, now, own[0].materialId, skirt ? skirt.width - COPING_SHEET_M.rise : undefined))
+  }
+  const closed = before.roofs.filter((r) => r.kind === 'FLAT' && [before, draft].some((m) => beamsAlong(m, r.id).some((s) => ids.includes(s.id)))).map((r) => r.id)
+  return recope(before, out, closed)
+}
+
 type End = { key: string; at: 'start' | 'end'; out: Vec2 }
 /** The two ends of a level member and what their numbers are called. */
 function endsOf(s: Member): End[] {
@@ -280,9 +314,15 @@ export const BEAM_EDITOR = editorOf({
       numbers.push({ key: e.key, group: 'SIZE', type: 'LENGTH', value: L, lo: Math.min(L, 0.3), hi: Math.max(L, 12), snaps: m.linearSolids.filter((o) => isBeam(m, o) && o.id !== id).map((o): Snap => ({ value: Math.hypot(o.end.x - o.start.x, o.end.z - o.start.z), code: 'SAME_SIZE', target: o.id })) })
       handles.push({ key: e.key, shape: 'SIDE', at: s[e.at], axes: [{ param: e.key, axis: at3(e.out, 0), lines: { edges: [s[e.at]] } }] })
     }
+    const deep = sidesOf(s)
+    for (const e of deep) {
+      const at = at3(add2(mid, e.out, s.depth / 2), y)
+      numbers.push({ key: e.key, group: 'SIZE', type: 'LENGTH', value: s.depth, lo: 0.1, hi: Math.max(s.depth, 2.5) })
+      handles.push({ key: e.key, shape: 'SIDE', at, axes: [{ param: e.key, axis: at3(e.out, 0), lines: { edges: [at] } }] })
+    }
     numbers.push(
-      { key: 'height', group: 'SIZE', type: 'LENGTH', value: s.width, lo: Math.min(s.width, 0.04), hi: Math.max(s.width, 0.8), step: 0.01 },
-      { key: 'depth', group: 'SIZE', type: 'LENGTH', value: s.depth, lo: Math.min(s.depth, 0.04), hi: Math.max(s.depth, 0.8), step: 0.01 },
+      { key: 'height', group: 'SIZE', type: 'LENGTH', value: s.width, lo: Math.min(s.width, 0.04), hi: Math.max(s.width, 1.2), step: 0.01 },
+      ...(deep.length > 0 ? [] : [{ key: 'depth', group: 'SIZE' as const, type: 'LENGTH' as const, value: s.depth, lo: Math.min(s.depth, 0.04), hi: Math.max(s.depth, 0.8), step: 0.01 }]),
       { key: 'elevation', group: 'PLACE', type: 'LENGTH', value: y, lo: y - 4, hi: y + 4 },
       { key: 'x', group: 'PLACE', type: 'LENGTH', value: mid.x, lo: mid.x - 10, hi: mid.x + 10 },
       { key: 'z', group: 'PLACE', type: 'LENGTH', value: mid.z, lo: mid.z - 10, hi: mid.z + 10 },
@@ -307,6 +347,12 @@ export const BEAM_EDITOR = editorOf({
     const L = len2(sub2(flat(s.end), flat(s.start)))
     const next: Member = { ...s, width: num(values, 'height', s.width), depth: num(values, 'depth', s.depth), start: { ...s.start }, end: { ...s.end } }
     if (isLevel(s)) for (const e of endsOf(s)) if (e.key in values) next[e.at] = at3(add2(flat(s[e.at]), e.out, num(values, e.key, L) - L), s[e.at].y)
+    for (const e of sidesOf(s)) if (e.key in values) {
+      const more = num(values, e.key, s.depth) - s.depth
+      next.depth = r6(next.depth + more)
+      by.x += (e.out.x * more) / 2
+      by.z += (e.out.z * more) / 2
+    }
     const moved = (p: LinearSolid['start']): LinearSolid['start'] => ({ x: r6(p.x + by.x), y: r6(p.y + dy), z: r6(p.z + by.z) })
     next.start = moved(next.start)
     next.end = moved(next.end)
@@ -335,7 +381,7 @@ export const BEAM_EDITOR = editorOf({
     if (lost) return refuse('HOLDS_OTHERS', lost.id)
     return settled(m, paint(out, 'linearSolids', [id], values), [id, ...held.map((c) => c.id)])
   },
-  remove: (m, id) => settle(withoutMembers(m, [id])),
+  remove: (m, id) => settle(withoutMembers(m, [id, ...m.linearSolids.filter((s) => s.role === 'COPING' && s.hostId === id).map((s) => s.id)])),
 })
 
 export const BEAM_ADDITION: Addition = {
