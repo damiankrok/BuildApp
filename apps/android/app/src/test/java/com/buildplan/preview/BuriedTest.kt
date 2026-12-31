@@ -14,6 +14,19 @@ import kotlin.math.abs
 /** 1435: where two walls are one plane, the faces they turn to each other never show at the edge between them. */
 class BuriedTest {
     private val scene by lazy { TestScenes.scene("dom-w-mystkowie") }
+    /** An older house, whose finishes are still plates before its walls (1439 made them a part of the wall's face). */
+    private val plated by lazy { TestScenes.scene("marcowki-c-v35423") }
+
+    @Test
+    fun `a finish of a wall is a part of its face`() {
+        // (the houses sealed before finishes were seated keep their plates)
+        for (key in listOf("dom-w-mystkowie", "marcowki-c-v35501", "bakopy-g2e-v3620", "lucernie-v3630")) {
+            val house = TestScenes.scene(key)
+            val walls = house.objects.filter { it.kind == "wall" }.map { it.id }.toSet()
+            for (m in house.bundle.scene.meshes) if (m.part == "SURFACE_REGION") assertTrue("$key ${m.solidId}", ":reveal:" in m.solidId)
+            assertTrue(key, house.objects.any { o -> o.id in walls && o.parts.count { it.part == GeometryPart.WALL } > 1 })
+        }
+    }
 
     private fun middle(o: SceneObject, t: Int): Vec3 = o.positions.let { p -> val i = t * 9
         Vec3((p[i] + p[i + 3] + p[i + 6]) / 3.0, (p[i + 1] + p[i + 4] + p[i + 7]) / 3.0, (p[i + 2] + p[i + 5] + p[i + 8]) / 3.0) }
@@ -44,6 +57,7 @@ class BuriedTest {
 
     @Test
     fun `a wall under a coat of paint of its own thickness is marked`() {
+        val scene = plated
         val wall = scene.objects.single { it.id == "ring-main-0-w0" }
         val paint = scene.objects.filter { it.parts.any { p -> p.part == GeometryPart.SURFACE_REGION } }.filter { it.bounds.max.z > wall.bounds.max.z }
         var under = 0
@@ -57,6 +71,7 @@ class BuriedTest {
 
     @Test
     fun `the rim of a coat of paint is lit as the face it belongs to`() {
+        val scene = plated
         val coats = scene.objects.flatMap { o -> o.parts.filter { it.part == GeometryPart.SURFACE_REGION }.map { o to it } }
         var thin = 0; var rims = 0
         for ((o, p) in coats) {
@@ -76,7 +91,7 @@ class BuriedTest {
         }
         assertTrue("$thin coats, $rims rims", thin > 5 && rims > 40)
         // a cladding is a thing with sides of its own
-        val board = scene.objects.first { it.parts.all { p -> p.part == GeometryPart.SURFACE_REGION } && it.bounds.size.let { s -> minOf(s.x, s.z) } > 0.05 }
+        val board = this.scene.objects.first { it.parts.all { p -> p.part == GeometryPart.SURFACE_REGION } && it.bounds.size.let { s -> minOf(s.x, s.z) } > 0.05 }
         assertTrue((0 until board.triangleCount).map { t -> List(4) { k -> (abs(board.tangents[t * 12 + k]) * 100).toInt() } }.distinct().size > 2)
     }
 

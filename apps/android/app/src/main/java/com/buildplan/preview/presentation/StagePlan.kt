@@ -15,7 +15,7 @@ internal class StagePlan(scene: ModelScene) {
     val reveals: Map<String, String> = hosts.mapValues { it.value.id }
     val finishes: FinishMap? = FinishMap.of(scene)
 
-    /** [CAST]: reinforced concrete out of doors — what stands out of the walls: the frames round the gables, a band over a garage, a balcony. */
+    /** [CAST]: reinforced concrete out of doors — what stands out of the walls: the frames round the gables, a band or a beam over a garage, a balcony. */
     enum class Kind(val code: Float) { WALL(0f), CONCRETE(1f), REVEAL(3f), CAST(4f) }
 
     /** A band over a wall that the model keeps with a flat roof: it goes up with the wall it stands on. */
@@ -28,7 +28,7 @@ internal class StagePlan(scene: ModelScene) {
         if (part.part in CONCRETE) return Surface(Kind.CONCRETE, null)
         // Nobody lays blocks into the air: what stands out of the walls is cast.
         if (part.part == GeometryPart.BALCONY || part.part == GeometryPart.WALL_PANEL && part.semanticGroup == SemanticGroup.FACADE_FRAME ||
-            bands[obj.id]?.containsKey(obj.parts.indexOf(part)) == true) return Surface(Kind.CAST, null)
+            part.isFacadeBeam || bands[obj.id]?.containsKey(obj.parts.indexOf(part)) == true) return Surface(Kind.CAST, null)
         if (part.part !in MASONRY) return null
         walls[obj.id]?.let { return Surface(if (part.part == GeometryPart.WALL_REVEAL) Kind.REVEAL else Kind.WALL, it) }
         return hosts[obj.id]?.let { Surface(Kind.REVEAL, it) }

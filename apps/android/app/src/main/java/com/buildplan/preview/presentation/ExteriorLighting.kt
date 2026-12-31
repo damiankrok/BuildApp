@@ -232,7 +232,7 @@ internal class ExteriorLighting(
             var right = b.max.x
             for (neighbour in scene.objects) {
                 for (part in neighbour.parts) {
-                    if (part.part != GeometryPart.ROOF_TRIM || part.count == 0) continue
+                    if (part.part != GeometryPart.ROOF_TRIM && !part.isFacadeBeam || part.count == 0) continue
                     var lo = Double.POSITIVE_INFINITY
                     var hi = Double.NEGATIVE_INFINITY
                     var near = Double.POSITIVE_INFINITY

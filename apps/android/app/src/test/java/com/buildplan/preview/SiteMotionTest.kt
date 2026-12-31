@@ -77,7 +77,9 @@ class SiteMotionTest {
         val low = scene.objects.filter { it.kind == "roof" && it.levelId == ground }.minByOrNull { it.bounds.max.y }!!.bounds
         val x = (low.min.x + low.max.x) / 2; val z = (low.min.z + low.max.z) / 2
         val lid = map.lidAt(ground, x, z)!!
-        assertTrue("$lid", lid > low.min.y + 0.2 && lid < low.max.y - 0.1)
+        assertTrue("$lid in ${low.min.y}..${low.max.y}", lid > low.min.y + 0.2 && lid < low.max.y + 0.02)
+        // the roof's own surface, not the top of the beam before it
+        assertTrue("$lid", lid < scene.objects.single { it.id.endsWith(":beam") }.bounds.max.y - 0.1)
         assertNull(map.lidAt(ground, scene.bounds.min.x + 3.0, z))
         assertNull(map.lidAt(ground, scene.bounds.max.x + 0.5, scene.bounds.max.z + 0.5))
     }

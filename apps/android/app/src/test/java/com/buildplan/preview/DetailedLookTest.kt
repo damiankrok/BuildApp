@@ -58,9 +58,9 @@ class DetailedLookTest {
             return PresentationMode.REALISTIC.patternOf(p, house.materials[p.materialId]!!.copy(finishClass = finish), o)[0]
         }
         for ((finish, kind) in mapOf("BRICK" to 5f, "STONE" to 11f, "TIMBER_VERTICAL" to 1f, "TIMBER_HORIZONTAL" to 2f, "RENDER" to 12f))
-            assertEquals(finish, kind, laid("roof-attached-0", GeometryPart.ROOF_TRIM, finish))
+            assertEquals(finish, kind, laid("roof-attached-0:beam", GeometryPart.LINEAR_SOLID, finish))
         // an edge of sheet metal has no seams across it
-        assertEquals(0f, laid("roof-attached-0", GeometryPart.ROOF_TRIM, "METAL"))
+        assertEquals(0f, laid("roof-attached-0:beam", GeometryPart.LINEAR_SOLID, "METAL"))
         // the whole of a balcony lies flat too: its boards run along it, as they did
         assertEquals(3f, laid("balcony-front-1", GeometryPart.BALCONY, "TIMBER_VERTICAL"))
     }

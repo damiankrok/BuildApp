@@ -187,14 +187,14 @@ enum class PresentationMode(val label: String, val description: String, val fami
         val j = if (this == FAIRYTALE) FAIRYTALE_JOINT else 1f
         val walls = part.part == GeometryPart.WALL || part.part == GeometryPart.SURFACE_REGION || part.part == GeometryPart.WALL_PANEL ||
             // 1435: a band under a flat roof and the front of a balcony lie in the wall's plane and are laid as it is; a metal edge is not
-            (finish != "METAL" && finish != "STANDING_SEAM" && (part.part == GeometryPart.ROOF_TRIM || part.part == GeometryPart.BALCONY && obj != null && upright(obj, part)))
+            (finish != "METAL" && finish != "STANDING_SEAM" && (part.part == GeometryPart.ROOF_TRIM || part.isFacadeBeam || part.part == GeometryPart.BALCONY && obj != null && upright(obj, part)))
         // OWNER (1434): "materiał, który naniesie także coś jak mapa normalna": whatever stands by the wall wears it too.
         val solid = part.part == GeometryPart.LINEAR_SOLID || part.part == GeometryPart.CHIMNEY || part.part == GeometryPart.PLATFORM ||
             part.part == GeometryPart.STEP_RUN || part.part == GeometryPart.BALCONY || part.part == GeometryPart.TERRACE
         val timber = finish == "TIMBER_VERTICAL" || finish == "TIMBER_HORIZONTAL"
         return when {
             // A post or a beam is one piece of wood; what is wider than a hand is clad in boards.
-            part.part == GeometryPart.LINEAR_SOLID && timber && obj != null && slim(obj) -> floatArrayOf(13f, 0.1f, 0.22f * j, if (lies(obj)) 1f else 0f)
+            part.part == GeometryPart.LINEAR_SOLID && !part.isFacadeBeam && timber && obj != null && slim(obj) -> floatArrayOf(13f, 0.1f, 0.22f * j, if (lies(obj)) 1f else 0f)
             part.part == GeometryPart.LINEAR_SOLID && timber && obj != null -> floatArrayOf(if (finish == "TIMBER_VERTICAL") 1f else 2f, 0.12f * k, 0.38f * j, 0f)
             (walls || solid) && finish == "STONE" -> floatArrayOf(11f, 0.2f * k, 0.45f * j, 0f)
             (walls || solid) && finish == "CONCRETE" -> floatArrayOf(10f, 1.05f, 0.28f * j, 0f)

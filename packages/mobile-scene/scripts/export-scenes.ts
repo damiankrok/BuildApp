@@ -8,11 +8,14 @@
  * 1418: beside each house the app SHIPS (`showcase`) the accepted model itself is written, `<key>.model.json`: what the
  * house editor opens on the phone (docs/HOUSE_EDITING.md). `-- --models` writes these alone; no scene is touched.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildMobileSceneBundle, serializeBundle } from '../src/index.js'
 import { serializeModel } from '@buildapp/model'
 import { ASSET_DIR, ROOT, SCENES, type SceneIndexEntry } from './scenes.js'
+
+/** A house whose model lies beside its scene: the app ships it, or the editor is tested on it. The two never tell of different houses. */
+const withModel = (spec: (typeof SCENES)[number]): boolean => spec.showcase !== undefined || existsSync(join(ASSET_DIR, `${spec.key}.model.json`))
 
 /** The accepted model of a shipped house, in its canonical bytes; the scene beside it is what compiling it gives. */
 function writeModel(key: string, model: ReturnType<(typeof SCENES)[number]['build']>): void {
@@ -22,14 +25,14 @@ function writeModel(key: string, model: ReturnType<(typeof SCENES)[number]['buil
 function main(): void {
   mkdirSync(ASSET_DIR, { recursive: true })
   if (process.argv.includes('--models')) {
-    for (const spec of SCENES) if (spec.showcase) writeModel(spec.key, spec.build())
+    for (const spec of SCENES) if (withModel(spec)) writeModel(spec.key, spec.build())
     return
   }
   const index: SceneIndexEntry[] = []
 
   for (const spec of SCENES) {
     const model = spec.build()
-    if (spec.showcase) writeModel(spec.key, model)
+    if (withModel(spec)) writeModel(spec.key, model)
     const bundle = buildMobileSceneBundle(model)
     const asset = `${spec.key}.scene.json`
     const text = serializeBundle(bundle)

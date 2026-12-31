@@ -24,7 +24,7 @@ class ExteriorLightingTest {
         assertTrue(roof.bounds.max.y >= strip.peakY)
         for (i in strip.parts) {
             val part = gable.parts[i]
-            assertEquals(GeometryPart.SURFACE_REGION, part.part)
+            assertEquals(GeometryPart.WALL, part.part)
             assertTrue(scene.materials[part.materialId]!!.finishClass!!.startsWith("TIMBER"))
         }
         assertTrue(strip.peakX > gable.bounds.min.x && strip.peakX < gable.bounds.max.x)

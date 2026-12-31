@@ -134,6 +134,10 @@ class ScenePart(
     /** v3.55: how this part moves when its element opens, as the bundle states it; null for a part that stays. */
     val motion: BundleMotion? = null,
 ) {
+    /** A beam finished as the wall it lies in line with (1439): lit, laid and built as the band under a flat roof was. */
+    val isFacadeBeam: Boolean get() = part == GeometryPart.LINEAR_SOLID &&
+        (semanticGroup == SemanticGroup.WALL_SECONDARY || semanticGroup == SemanticGroup.WALL_CLADDING || semanticGroup == SemanticGroup.WALL_MAIN)
+
     /** The same part over another run of vertices. */
     fun over(first: Int, count: Int) = ScenePart(part, rawPart, materialId, first, count, semanticGroup, rawSemanticGroup, motion)
 }

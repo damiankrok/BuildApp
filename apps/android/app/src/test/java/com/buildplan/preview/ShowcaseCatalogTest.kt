@@ -34,7 +34,7 @@ class ShowcaseCatalogTest {
         // v3.55.1: the scene's logical hash and the raw file's bytes (v35423 stays exported, frozen, for comparison)
         assertEquals("12f127dcf426ffefea3dcadcc1f5da3c31f31f00184548fc5d89144cc2ec2d30", entry.contentHash)
         val raw = MessageDigest.getInstance("SHA-256").digest(TestScenes.text(entry.asset).toByteArray(Charsets.UTF_8))
-        assertEquals("fd6b7a43c97c15639eef9fe46a2641deff7a48e77f1ba2c83598f63030069868", raw.joinToString("") { "%02x".format(it) })
+        assertEquals("61eeb1df6b3de61b615fe9181c4e36656e5cf64b5e7145b0d68c888bc202ecf7", raw.joinToString("") { "%02x".format(it) })
     }
 
     @Test

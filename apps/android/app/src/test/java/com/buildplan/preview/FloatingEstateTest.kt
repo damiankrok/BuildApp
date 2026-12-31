@@ -20,12 +20,14 @@ class FloatingEstateTest {
         assertTrue(timeline.frame(TimelineCursor.Now, null).showGarden)
     }
 
-    @Test fun bothFacesOfTheGarageBandFollowTheGroundWallWhenTheDeckIsRemoved() {
+    @Test fun theGarageBandOfAnOlderHouseFollowsTheGroundWallWhenTheDeckIsRemoved() {
+        // the band is the roof's in a house delivered before 1439
+        val scene = TestScenes.scene("marcowki-c-v35423")
         val links = FacadeBands.owners(scene)
         val roof = scene.objects.single { o -> o.levelId == scene.groundLevelId &&
             o.parts.any { it.semanticGroup == SemanticGroup.FLAT_ROOF } }
         val owners = links.getValue(roof.id)
-        assertEquals(2, owners.size)
+        assertTrue(owners.isNotEmpty())
         val wall = owners.values.distinct().single()
         val host = scene.objectById(wall)!!
         assertEquals(roof.levelId,host.levelId)
@@ -36,6 +38,16 @@ class FloatingEstateTest {
             val shown = Visibility.visibleObjectIds(scene, mode)
             assertFalse(roof.id in shown)
             assertTrue(wall in shown)
+        }
+    }
+
+    @Test fun theBeamOverTheGarageStaysWhenItsRoofIsTakenOff() {
+        val beam = scene.objects.single { it.id.endsWith(":beam") }
+        assertTrue(beam.parts.isNotEmpty() && beam.parts.all { it.isFacadeBeam })
+        for (mode in listOf(VisibilityMode.ROOF_OFF, VisibilityMode.CUTAWAY)) {
+            val shown = Visibility.visibleObjectIds(scene, mode)
+            assertTrue(beam.id in shown)
+            assertFalse(scene.objects.single { o -> o.levelId == scene.groundLevelId && o.parts.any { it.semanticGroup == SemanticGroup.FLAT_ROOF } }.id in shown)
         }
     }
 

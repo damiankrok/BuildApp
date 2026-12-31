@@ -149,7 +149,7 @@ class HouseEditorEngineTest {
                     val coat = now.materials.keys - was.materials.keys
                     val under = now.objects.flatMap { o -> o.parts.filter { it.materialId in coat }.map { p -> o.id to o.partBefore(p, requireNotNull(was.objectById(o.id)))?.materialId } }
                     assertTrue("painted across its joins: $under", under.size > 2)
-                    assertEquals("the wall was of one colour all over", listOf(lay), under.map { it.second }.distinct())
+                    assertEquals("the wall was of one colour all over: $under", listOf(lay), under.map { it.second }.distinct())
                 }
             } finally { editor.end(); scope.cancel(); program.running.forEach { it.destroyForcibly() } }
         }

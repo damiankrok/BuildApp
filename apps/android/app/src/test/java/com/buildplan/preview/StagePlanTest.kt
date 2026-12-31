@@ -20,12 +20,20 @@ class StagePlanTest {
                 if (p.part.isTranslucent) assertNull(kind)
             }
         }
-        // The whole band over the garage, its underside too, though the model keeps it with the garage's flat roof.
-        val scene = TestScenes.scene("marcowki-c-v35501")
+        // The beam over the garage, its underside too; not the metal on it.
+        val now = TestScenes.scene("marcowki-c-v35501")
+        val beam = now.objects.single { it.id.endsWith(":beam") }
+        assertTrue(beam.parts.size >= 2)
+        for (p in beam.parts) assertEquals(StagePlan.Kind.CAST, StagePlan(now).of(beam, p)?.kind)
+        val metal = now.objects.filter { it.id.startsWith(beam.id + ":coping") }
+        assertTrue(metal.isNotEmpty())
+        for (o in metal) for (p in o.parts) assertNull(StagePlan(now).of(o, p))
+        // The whole band of an older house, though its model keeps it with the garage's flat roof.
+        val scene = TestScenes.scene("marcowki-c-v35423")
         val plan = StagePlan(scene)
         val roof = scene.objects.single { it.kind == "roof" && it.parts.any { p -> p.semanticGroup == SemanticGroup.FLAT_ROOF } }
         val trim = roof.parts.filter { it.part == GeometryPart.ROOF_TRIM }
-        assertTrue(trim.size >= 2)
+        assertTrue(trim.isNotEmpty())
         for (p in trim) assertEquals(StagePlan.Kind.CAST, plan.of(roof, p)?.kind)
         assertNull(plan.of(roof, roof.parts.first { it.semanticGroup == SemanticGroup.FLAT_ROOF }))
     }

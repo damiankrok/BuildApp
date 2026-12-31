@@ -18,7 +18,8 @@ dach jest osobno (…) ściana powierzchnia to powinna być powierzchnia, a nie 
   bryła, ten sam element, inny kolor w swoim miejscu.
 - Powtórzone wpisy tego samego wykończenia i ich paski węższe niż 5 cm są scalane.
 - Ściana, która w większości stoi wewnątrz domu, ma obrys i malowanie tam, gdzie wychodzi na zewnątrz.
-- Dotyczy to wszystkich domów, nie tylko domu pokazowego.
+- To zwykłe reguły przygotowania domu, nie wyjątek dla domu pokazowego. Trzy starsze, zapieczętowane domy testowe, których nie ma
+  w wydaniu, zachowują dawne płytki.
 
 ## Szybkość
 
