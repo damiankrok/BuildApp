@@ -48,4 +48,13 @@ można przenieść do kodu natywnego tylko je.
 
 ## Sprawdzone
 
-- W toku: testy aplikacji i emulator. Silnik edycji: 379 testów, 9 pominiętych. Geometria i model: 217. Analizator: 1030.
+- Silnik edycji: 382 testy, 9 pominiętych. Geometria, model i sceny: 437. Analizator: 1030.
+- Aplikacja: 1401 testów, 0 błędów, 3 pominięte. Lint: 0 błędów.
+- Emulator, przed ostatnią poprawką malowania: belka zaznacza się sama, ma własny obrys i własne „Usuń”. Po usunięciu
+  balkonów daje się wyciągnąć w lewo nad ścianę z drewna. Róg i bok garażu to jedna gładka powierzchnia bez kwadratu.
+- Testy złapały dwa skutki uboczne wydzielenia belki i oba są naprawione. Belka traciła światło pod spodem, fakturę ściany
+  i miejsce w etapach budowy. Słupek, belka i czoło balkonu przestały być malowane razem. Tę drugą poprawkę
+  sprawdzają testy silnika, nie zdjęcia z emulatora.
+- Dom już edytowany: zapisane zmiany są odtwarzane na nowym modelu, więc on też dostaje osobną belkę. Pomalowany bok
+  dawnego pasa przechodzi na belkę.
+- Nie zmierzono: nagrzewania i płynności na prawdziwym telefonie. Czasy podglądu pochodzą z komputera.
