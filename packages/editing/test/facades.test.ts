@@ -59,7 +59,7 @@ describe('a facade is one surface', () => {
 
   it('takes the band over a pillar and the frame beside a wall, but not the edge of the roof or the front of a frame', () => {
     const pillar = facadeAt(demo, { x: 12, y: 1.2, z: 0 })!
-    expect(pillar.pieces.map((p) => p.id).sort()).toEqual(['balcony-front-1', 'return-front-0-1', 'roof-attached-0'])
+    expect(pillar.pieces.map((p) => p.id).sort()).toEqual(['balcony-front-1', 'return-front-0-1', 'roof-attached-0:beam'])
     expect(paintTarget(demo, { x: 11, y: 2.9, z: 0 })!.target).toBe(paintTarget(demo, { x: 12, y: 1.2, z: 0 })!.target)
     expect(side(demo).pieces.map((p) => p.id)).toContain('roof-main:gable-frame-min-z')
     expect(side(demo).pieces.map((p) => p.id)).not.toContain('roof-main')

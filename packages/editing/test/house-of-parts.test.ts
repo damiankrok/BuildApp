@@ -6,9 +6,10 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { applyDeliveryRules, compileBuilding, type CompiledScene } from '@buildapp/geometry'
-import { serializeModel, validateModel, type CanonicalBuildingModel, type LinearSolid } from '@buildapp/model'
+import { applyDeliveryRules, compileBuilding, flushWith, type CompiledScene } from '@buildapp/geometry'
+import { detachRoofBands, serializeModel, validateModel, type CanonicalBuildingModel, type LinearSolid } from '@buildapp/model'
 import { HouseEditorEngine } from '../src/engine.js'
+import { facadeOf } from '../src/facades.js'
 import { performEdit, type Edit } from '../src/index.js'
 import { HOUSES } from './support/houses.js'
 
@@ -79,11 +80,41 @@ describe('the band before a flat roof', () => {
       expect(metal(after).length).toBe(metal(model).length)
       for (const m of metal(model)) expect(after.linearSolids.find((s) => s.id === m.id)!.start.z - m.start.z).toBeCloseTo(by, 3)
     })
+    it(`${key}: it is painted with the wall under it, end to end, and the metal on it is not`, () => {
+      const facade = model.walls.flatMap((w) => (['OUTER', 'START', 'END'] as const).map((s) => facadeOf(model, w.id, s))).find((f) => f?.pieces.some((p) => p.id === beam.id))
+      if (!facade) throw new Error('the beam is of no surface')
+      const way = `${Math.round(facade.plane.way.x)}:${Math.round(facade.plane.way.z)}`
+      const after = done(model, { type: 'SET', target: facade.wallId, values: { colour: '#123456', finish: 'TIMBER_VERTICAL', scope: `PLANE:${way}` } } as Edit)
+      const paint = after.materials.find((m) => m.color === '#123456')!.id
+      const worn = (id: string) => new Set(compileBuilding(after).meshes.filter((m) => m.objectId === id).flatMap((m) => m.triangles.filter((t) => flushWith(facade.plane, t)).map(() => m.materialId)))
+      for (const p of facade.pieces) expect([...worn(p.id)], p.id).toEqual([paint])
+      for (const m of metal(model)) expect(worn(m.id).has(paint), m.id).toBe(false)
+      // a look of its own takes the paint off it again
+      const own = done(after, { type: 'SET', target: beam.id, values: { colour: '#654321' } } as Edit)
+      expect((own.sideFinishes ?? []).some((s) => s.hostId === beam.id)).toBe(false)
+    })
     it(`${key}: it is made deeper without the roof`, () => {
       const after = done(model, { type: 'SET', target: beam.id, values: { height: beam.width + 0.05 } } as Edit)
       expect(after.roofs).toEqual(model.roofs)
     })
   }
+})
+
+it('a band that was painted before is a beam painted the same', () => {
+  const r = HOUSES.map((h) => h.model).find((m) => beamOf(m))!
+  const beam = beamOf(r)!
+  const roof = r.roofs.find((x) => `${x.id}:beam` === beam.id)!
+  const material = r.materials.find((m) => m.id !== beam.materialId)!.id
+  const flush = { wallId: r.walls.find((w) => w.kind === 'EXTERIOR')!.id, side: 'START' as const }
+  const old: CanonicalBuildingModel = {
+    ...r,
+    linearSolids: r.linearSolids.filter((s) => s.id !== beam.id && s.hostId !== beam.id),
+    roofs: r.roofs.map((x) => (x.id === roof.id ? { ...x, footprint: { ...x.footprint, minZ: beam.start.z - beam.depth / 2 }, edgeMembers: { ...x.edgeMembers, fascia: { sides: ['MIN_Z'], topOffset: 0.24, height: beam.width, depth: beam.depth, materialId: beam.materialId, soffitMaterialId: beam.soffitMaterialId } } } : x)),
+    sideFinishes: [{ hostId: roof.id, flushWith: flush, materialId: material }],
+  }
+  const made = detachRoofBands(old)
+  expect(made.detached).toEqual([beam.id])
+  expect(made.model.sideFinishes).toContainEqual({ hostId: beam.id, flushWith: flush, materialId: material })
 })
 
 /** What was worked out before is given out again only where nothing it came of has changed. */

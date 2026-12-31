@@ -5,7 +5,7 @@
  * compiled house, never from a list of kinds that would have to be kept up, and has no object of its own: the paint is the
  * walls' own material, and a finished side (`sideFinishes`) of what is no wall's face.
  */
-import { compileBuilding, facing, flushWith, IN_PLANE_M, inZone, PAINTED_PARTS, sidePlane, type CompiledScene, type Side, type SidePlane, type Triangle } from '@buildapp/geometry'
+import { compileBuilding, facing, flushWith, IN_PLANE_M, inZone, isPainted, sidePlane, wallBeams, type CompiledScene, type Side, type SidePlane, type Triangle } from '@buildapp/geometry'
 import { pointInPolygonStrict, type CanonicalBuildingModel, type SurfaceRegion, type Wall } from '@buildapp/model'
 import { wallTops } from './check.js'
 import { dormerOf } from './dormers.js'
@@ -93,8 +93,9 @@ export function facadeOf(model: Model, wallId: string, side: Side): Facade | nul
   type Part = { id: string; wall: Wall | undefined; laid: boolean; worn: string | undefined; q: AB[]; area: number; open: number }
   const parts: Part[] = []
   const share = new Map<string, { area: number; open: number }>()
+  const beams = wallBeams(model)
   for (const m of meshes) {
-    if (!PAINTED_PARTS.has(m.part) || (m.part === 'ROOF_TRIM' && covering.has(m.materialId) && !flat.has(m.objectId)) || framed.has(m.objectId)) continue
+    if (!isPainted(m, beams) || (m.part === 'ROOF_TRIM' && covering.has(m.materialId) && !flat.has(m.objectId)) || framed.has(m.objectId)) continue
     const laid = regions.get(m.objectId)
     const id = laid?.hostId ?? m.objectId
     const wall = wallOf(model, id)
@@ -169,8 +170,9 @@ export function sideOf(model: Model, wallId: string, way: Way): Side | null {
 export function facadeAt(model: Model, at: Vec3): Facade | null {
   let best: { t: Triangle; id: string; off: number } | null = null
   const regions = new Map(model.surfaceRegions.map((r) => [r.id, r.hostId]))
+  const beams = wallBeams(model)
   for (const m of lightScene(model).meshes) {
-    if (!PAINTED_PARTS.has(m.part)) continue
+    if (!isPainted(m, beams)) continue
     for (const t of m.triangles) {
       const n = facing(t)
       if (Math.abs(n.y) > 0.05) continue
@@ -359,12 +361,12 @@ export function slopeEdges(model: Model, ids: ReadonlySet<string>): Vec3[][] {
   })
 }
 
-/** The model without finished sides of what is no longer there, or without those of [painted], a wall or a balcony with a new look of its own. */
+/** The model without finished sides of what is no longer there, or without those of [painted], a wall, a balcony or a beam with a new look of its own. */
 export function sidesTidied(model: Model, painted?: string): Model {
   if (!model.sideFinishes) return model
-  const ids = new Set([...model.walls, ...model.wallPanels, ...model.roofs, ...model.roofPlanes, ...model.roofEdges, ...model.balconies].map((o) => o.id))
+  const ids = new Set([...model.walls, ...model.wallPanels, ...model.roofs, ...model.roofPlanes, ...model.roofEdges, ...model.balconies, ...model.linearSolids].map((o) => o.id))
   const walls = new Set(model.walls.map((w) => w.id))
-  const kept = model.sideFinishes.filter((s) => ids.has(s.hostId) && walls.has(s.flushWith.wallId) && !(s.hostId === painted && (walls.has(painted) || model.balconies.some((b) => b.id === painted))))
+  const kept = model.sideFinishes.filter((s) => ids.has(s.hostId) && walls.has(s.flushWith.wallId) && !(s.hostId === painted && (walls.has(painted) || [...model.balconies, ...model.linearSolids].some((b) => b.id === painted))))
   if (kept.length === model.sideFinishes.length) return model
   if (kept.length > 0) return { ...model, sideFinishes: kept }
   const { sideFinishes: _, ...rest } = model

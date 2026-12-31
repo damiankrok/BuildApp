@@ -65,7 +65,7 @@ describe('a surface under a finger', () => {
 
   it('is the pillar, the thick band and the front of the balcony at once, whichever of them is touched', () => {
     const h = opened(demo)
-    const pillar = demo.model.balconies.map((b) => b.id).flatMap((id) => demo.model.walls.flatMap((w) => (['START', 'END', 'OUTER', 'INNER'] as const).map((s) => facadeOf(demo.model, w.id, s)).filter((f) => f?.pieces.some((p) => p.id === id) && f.pieces.some((p) => p.id === flat))))[0]!
+    const pillar = demo.model.balconies.map((b) => b.id).flatMap((id) => demo.model.walls.flatMap((w) => (['START', 'END', 'OUTER', 'INNER'] as const).map((s) => facadeOf(demo.model, w.id, s)).filter((f) => f?.pieces.some((p) => p.id === id) && f.pieces.some((p) => p.id === `${flat}:beam`))))[0]!
     expect(pillar.pieces.length).toBeGreaterThanOrEqual(3)
     const sheets = pillar.pieces.map((p) => {
       const t = p.faces.reduce((a, b) => (Math.abs(loopArea(b)) > Math.abs(loopArea(a)) ? b : a))
@@ -86,7 +86,7 @@ describe('a surface under a finger', () => {
     expect(Math.sign(turned(edgeOf(f)[0], n))).toBe(Math.sign(turned(outlineOf(demo.model, faceOf(demo.model, wall.id)!), n)))
   })
 
-  it('stays one when the flat roof is painted as the band is, and the roof is its top', () => {
+  it('stays one when the flat roof is painted as the beam before it is, and the roof is its top', () => {
     const h = opened(demo)
     const top = lightScene(h.model).meshes.filter((m) => m.objectId === flat && m.part === 'ROOF').flatMap((m) => m.triangles).filter((t) => facing(t).y > 0.9).reduce((a, b) => (areaOf(b) > areaOf(a) ? b : a))
     const s = h.touch(flat, middle(top))!
@@ -94,7 +94,7 @@ describe('a surface under a finger', () => {
     expect(s.params.find((p) => p.key === 'finish')).toMatchObject({ options: ['MEMBRANE', 'STANDING_SEAM', 'METAL'] })
     expect(s.outline).toHaveLength(1)
     for (const p of s.outline![0]) expect(p.y).toBeCloseTo(top.a.y, 2)
-    const bands = () => lightScene(h.model).meshes.filter((m) => m.objectId === flat && m.part === 'ROOF_TRIM')
+    const bands = () => lightScene(h.model).meshes.filter((m) => m.objectId === `${flat}:beam`)
     const wearing = (): string[] => bands().map((m) => { const x = h.model.materials.find((k) => k.id === m.materialId)!; return `${x.color} ${m.triangles.length}` }).sort()
     const [was, facades] = [wearing(), h.model.walls.flatMap((w) => (['START', 'END', 'OUTER'] as const).map((k) => facadeOf(h.model, w.id, k)?.pieces.map((p) => p.id).sort().join() ?? ''))]
     const band = h.model.materials.find((m) => m.id === bands()[0].materialId)!

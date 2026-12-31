@@ -11,7 +11,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { compileBuilding, type CompiledScene } from '@buildapp/geometry'
+import { compileBuilding, wallBeams, type CompiledScene } from '@buildapp/geometry'
 import { buildMobileSceneBundle, mobileSceneText, serializeBundle } from '@buildapp/mobile-scene'
 import { findObject, loadModel, OBJECT_COLLECTIONS, parseModel, serializeModel, type CanonicalBuildingModel } from '@buildapp/model'
 import type { Refusal } from './editor.js'
@@ -233,7 +233,7 @@ export class HouseEditorEngine {
     const zone = at && faced ? zoneAt(model, at) : null
     if (zone) return this.sheet(zone.id)
     // the surface that is painted: of a side of the house, whatever of it was hit
-    const held = [model.walls, model.surfaceRegions, model.wallPanels, model.roofs, model.balconies].some((l) => l.some((o) => o.id === objectOf(target)))
+    const held = [model.walls, model.surfaceRegions, model.wallPanels, model.roofs, model.balconies].some((l) => l.some((o) => o.id === objectOf(target))) || wallBeams(model).has(objectOf(target))
     if (at && paint && held && !(own && ownZone(own))) {
       const meant = paintTarget(model, at)
       if (meant) return withFacade(model, this.sheet(meant.target), meant.facade)

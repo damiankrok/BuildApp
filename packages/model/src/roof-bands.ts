@@ -105,6 +105,8 @@ export function detachRoofBands(model: CanonicalBuildingModel): { model: Canonic
       }),
       // the metal over both is laid again, over each its own
       linearSolids: [...out.linearSolids.filter((s) => s.role !== 'COPING' || s.hostId !== r.id), beam],
+      // a side of the band that was painted is a side of the beam
+      ...(out.sideFinishes ? { sideFinishes: [...out.sideFinishes, ...out.sideFinishes.filter((s) => s.hostId === r.id).map((s) => ({ ...s, hostId: id }))] } : {}),
     }
     detached.push(id)
   }

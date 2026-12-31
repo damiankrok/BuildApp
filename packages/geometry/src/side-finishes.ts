@@ -13,6 +13,10 @@ type Way = { x: number; z: number }
 const SIDED: ReadonlySet<GeometryPart> = new Set<GeometryPart>(['WALL', 'WALL_PANEL', 'ROOF_TRIM', 'BALCONY'])
 /** What a zone of a plane is cut out of. */
 export const PAINTED_PARTS: ReadonlySet<GeometryPart> = new Set<GeometryPart>([...SIDED, 'SURFACE_REGION'])
+/** The beams finished as walls are, their undersides otherwise: the band over a gate is one surface with the pillar under it. */
+export const wallBeams = (model: CanonicalBuildingModel): ReadonlySet<string> => new Set(model.linearSolids.filter((s) => s.role === 'BEAM' && s.soffitMaterialId !== undefined).map((s) => s.id))
+/** Whether a mesh is of the surfaces of the house that are painted as one. */
+export const isPainted = (m: Pick<CompiledMesh, 'part' | 'objectId'>, beams: ReadonlySet<string>): boolean => PAINTED_PARTS.has(m.part) || (m.part === 'LINEAR_SOLID' && beams.has(m.objectId))
 /** What lies this near a facade's plane is in it: a finish stands a few millimetres before its wall. */
 export const IN_PLANE_M = 0.03
 const FACING = 0.995
@@ -65,7 +69,7 @@ function sidesFinished(meshes: readonly CompiledMesh[], model: CanonicalBuilding
   return meshes.flatMap((m) => {
     // a finish round the corner shows its edge here: a line of another colour down the side of the surface
     const laid = m.surfaceRegionId !== undefined ? regions.get(m.surfaceRegionId) : m.part === 'SURFACE_REGION' ? regions.get(m.objectId) : undefined
-    const own = laid ? byHost.get(laid.hostId)?.filter((s) => s.side !== laid.face) : SIDED.has(m.part) ? byHost.get(m.objectId) : undefined
+    const own = laid ? byHost.get(laid.hostId)?.filter((s) => s.side !== laid.face) : SIDED.has(m.part) || m.part === 'LINEAR_SOLID' ? byHost.get(m.objectId) : undefined
     if (!own || own.length === 0) return [m]
     const left: Triangle[] = []
     const on = own.map(() => [] as Triangle[])
@@ -198,6 +202,7 @@ export function facesFinished(parts: readonly FacePart[], model: CanonicalBuildi
 
 function zonesLaid(meshes: readonly CompiledMesh[], model: CanonicalBuildingModel): CompiledMesh[] {
   let out = [...meshes]
+  const beams = wallBeams(model)
   const zones = model.surfaceRegions.filter((r) => r.spread).sort((x, y) => (x.layer ?? 0) - (y.layer ?? 0) || (x.id < y.id ? -1 : 1))
   for (const r of zones) {
     const plane = sidePlane(model, r.hostId, r.face)
@@ -220,7 +225,7 @@ function zonesLaid(meshes: readonly CompiledMesh[], model: CanonicalBuildingMode
     )
     out = out.flatMap((m) => {
       if (m.part === 'WALL_REVEAL') return [m.openingId !== undefined && windows.has(m.openingId) ? { ...m, materialId: r.materialId } : m]
-      if (!PAINTED_PARTS.has(m.part)) return [m]
+      if (!isPainted(m, beams)) return [m]
       const { on, off } = cutOut(m.triangles, plane, pieces)
       if (on.length === 0) return [m]
       return [...(off.length > 0 ? [{ ...m, triangles: off }] : []), { ...m, materialId: r.materialId, triangles: on }]
