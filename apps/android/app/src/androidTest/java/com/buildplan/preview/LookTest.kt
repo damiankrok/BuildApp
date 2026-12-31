@@ -149,6 +149,10 @@ class LookTest {
         part("facade") { facade() }
         part("flow") { flow() }
         part("ways") { ways() }
+        part("corner") {
+            look("96-garage-corner", 55.0, 16.0, 0.5)
+            look("96-garage-side", 90.0, 10.0, 0.6)
+        }
         part("beam") { beam() }
         part("edit") { edit() }
         part("photo") { photo() }
@@ -382,9 +386,6 @@ class LookTest {
 
     /** 1439: the beam over the garage is a thing of its own and is drawn out where the balcony was; the sides of the house are one surface each. */
     private fun beam() {
-        look("96-garage-corner", -40.0, 14.0, 0.5)
-        look("96-garage-side", -90.0, 12.0, 0.55)
-        look("96-rear", 180.0, 12.0, 0.7)
         compose.runOnIdle { preview.editFlat = false; preview.beginHouseEdit() }
         compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
         val session: EditSession = preview.houseEdit!!.session
