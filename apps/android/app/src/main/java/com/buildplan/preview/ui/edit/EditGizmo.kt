@@ -25,11 +25,14 @@ internal class Grip(
     val tint: Tint = Tint.UP,
     /** The thing goes along this one line only: the arrow points both ways, and the middle belongs to it. */
     val lone: Boolean = false,
+    /** A tile between two arms: it goes along both at once. */
+    val both: Pair<Grip, Grip>? = null,
 ) {
-    enum class Kind { /** The ball in the middle: every way at once. */ FREE, ARROW, SIZE, RING, /** A ball on a corner, which goes any way across its face. */ CORNER }
+    enum class Kind { /** The ball in the middle: every way at once. */ FREE, ARROW, SIZE, RING, /** A ball on a corner, which goes any way across its face. */ CORNER,
+        /** The square between two arms (1441). */ TILE, /** The flat side under the finger, along its own line (1441). */ FACE, /** A way the thing cannot go: only drawn, so the gizmo is always whole (1441). */ GHOST }
 
     /** Its own colour for each way, whichever tool is shown. */
-    enum class Tint { ALONG, ACROSS, UP, TURN }
+    enum class Tint { ALONG, ACROSS, UP, TURN, FACE }
 }
 
 /**
@@ -51,14 +54,14 @@ internal object Gizmo {
                 val carried = distinct(all.filter { it.shape != CORNER && it.shape != TURN }.flatMap(::parted).filter(::carries))
                 val arrows = carried + outward(all, carried)
                 free.take(1).map { Grip(it, Grip.Kind.FREE, Vec3(0.0, 0.0, 0.0)) } +
-                    arrows.map { h -> h.lead.way.let { Grip(h, Grip.Kind.ARROW, it, tint = ways.of(it), lone = arrows.size == 1 || carried.size == 1 && h === carried[0]) } }
+                    whole(arrows.map { h -> h.lead.way.let { Grip(h, Grip.Kind.ARROW, it, tint = ways.of(it), lone = arrows.size == 1 || carried.size == 1 && h === carried[0]) } })
             }
             GizmoMode.SIZE -> {
                 val arms = distinct(all.filter { it.shape != CORNER && it.shape != TURN && it.shape != "MOVE" }.flatMap(::parted).filterNot { carries(it) || it.lead.param in TYPED })
                 // Two sides that go the same way would lie on one another in the middle: then each side keeps its arm.
                 val level = arms.filter { abs(it.lead.way.y) < 0.7 }
                 val apart = level.indices.any { i -> (0 until i).any { j -> level[i].lead.way dot level[j].lead.way > 0.9 } }
-                arms.map { h -> h.lead.way.let { w -> Grip(h, Grip.Kind.SIZE, w, own = if (apart && h in level) h.point else null, tint = ways.of(w)) } }
+                whole(arms.map { h -> h.lead.way.let { w -> Grip(h, Grip.Kind.SIZE, w, own = if (apart && h in level) h.point else null, tint = ways.of(w)) } })
             }
             GizmoMode.SHAPE -> all.filter { it.shape == CORNER && !leans(it) }.mapNotNull(::cornered)
             // Turned by its ring, and tipped by its head: both are how it stands.
@@ -89,7 +92,56 @@ internal object Gizmo {
         )
     }
 
-    fun handle(sheet: EditSheet, key: String): EditHandle? = sheet.handles.firstOrNull { it.key == key } ?: sheet.handles.flatMap(::parted).firstOrNull { it.key == key }
+    fun handle(sheet: EditSheet, key: String): EditHandle? = when {
+        key.startsWith(FACE) -> handle(sheet, key.removePrefix(FACE))?.copy(key = key)
+        BOTH in key -> {
+            val a = handle(sheet, key.substringBefore(BOTH))
+            val b = handle(sheet, key.substringAfter(BOTH))
+            if (a == null || b == null) null else together(a, b)
+        }
+        else -> sheet.handles.firstOrNull { it.key == key } ?: sheet.handles.flatMap(::parted).firstOrNull { it.key == key }
+    }
+
+    /** Two handles as one that goes both their ways. */
+    private fun together(a: EditHandle, b: EditHandle): EditHandle =
+        EditHandle(a.key + BOTH + b.key, if (a.shape == "MOVE" && b.shape == "MOVE") "MOVE" else "SIDE", a.at, (a.axes + b.axes).distinctBy { it.param to it.axis }, a.frame ?: b.frame)
+
+    /**
+     * OWNER (1441): "zrób gizmo jak w blenderze lub ue5, tak można np. złapać dwie strony naraz". Between every two arms that
+     * cross there is a tile that goes along both, and a way the thing cannot go is there as a stub, so the three ways are
+     * always seen.
+     */
+    private fun whole(arms: List<Grip>): List<Grip> {
+        val middle = arms.filter { it.own == null }
+        if (middle.isEmpty()) return arms
+        val tiles = ArrayList<Grip>()
+        for (i in middle.indices) for (j in i + 1 until middle.size) {
+            val a = middle[i]
+            val b = middle[j]
+            if (abs(a.way dot b.way) > 0.5 || a.tint == b.tint) continue
+            val driven = a.handle.axes.filter { it.perMetre != 0.0 }.map { it.param }.toSet()
+            if (b.handle.axes.any { it.perMetre != 0.0 && it.param in driven }) continue
+            tiles += Grip(together(a.handle, b.handle), Grip.Kind.TILE, Vec3.ZERO, tint = THIRD.first { it != a.tint && it != b.tint }, both = a to b)
+        }
+        val first = middle.firstOrNull { abs(it.way.y) < 0.7 }?.way?.let { Vec3(it.x, 0.0, it.z).normalized() } ?: Vec3(1.0, 0.0, 0.0)
+        val ghosts = listOf(first, Vec3.UP cross first, Vec3.UP).filter { w -> arms.none { abs(it.way dot w) > 0.6 } }.map { w ->
+            Grip(EditHandle("ghost:${w.x}:${w.y}", "NONE", middle[0].handle.at, emptyList()), Grip.Kind.GHOST, w)
+        }
+        return arms + tiles + ghosts
+    }
+
+    /**
+     * What pulls the flat side [face]: the handle that goes its way and stands in it, or else what carries the thing along
+     * that line. Null when neither does.
+     */
+    fun facing(sheet: EditSheet, local: Boolean, face: FlatFace): Grip? {
+        val all = framed(sheet, local).filter { it.shape != TURN }.flatMap { h -> parted(h).takeIf { h.shape != CORNER || it.size == 1 }.orEmpty() }.filterNot { it.lead.param in TYPED }
+        fun off(h: EditHandle) = abs((h.point - face.point) dot face.normal)
+        val own = all.filter { !carries(it) && (it.lead.way dot face.normal) > 0.7 && off(it) < IN_PLANE }.minByOrNull { off(it) + (1 - (it.lead.way dot face.normal)) + (it.point - face.point).length * 0.02 }
+        val h = own ?: all.filter { carries(it) && abs(it.lead.way dot face.normal) > 0.7 }.maxByOrNull { abs(it.lead.way dot face.normal) } ?: return null
+        val way = h.lead.way.let { if ((it dot face.normal) < 0) it * -1.0 else it }
+        return Grip(h.copy(key = FACE + h.key), Grip.Kind.FACE, way, own = face.point, tint = Grip.Tint.FACE)
+    }
 
     private fun framed(sheet: EditSheet, local: Boolean) =
         if (sloped(sheet)) sheet.handles.filter { it.frame == null || it.frame == if (local) LOCAL else WORLD } else sheet.handles
@@ -106,12 +158,14 @@ internal object Gizmo {
 
     /**
      * OWNER (1435): "możliwość ruchu wszystkiego w każdą stronę". Where nothing takes the thing whole along a line, because it
-     * is fastened there — a railing to its floor, a frame to its wall — its one free end goes that way instead.
+     * is fastened there — a railing to its floor, a frame to its wall — its free ends go that way instead.
      */
     private fun outward(all: List<EditHandle>, carried: List<EditHandle>): List<EditHandle> {
-        val ends = distinct(all.filter { it.shape == "SIDE" || it.shape == "TOP" }.flatMap(::parted).filterNot(::carries))
-        fun along(a: EditHandle, b: EditHandle) = abs(a.lead.way dot b.lead.way) > 0.7
-        return ends.filter { e -> carried.none { along(it, e) } && ends.none { it !== e && along(it, e) } }
+        val ends = all.filter { it.shape == "SIDE" || it.shape == "TOP" }.flatMap(::parted).filterNot { carries(it) || it.lead.param in TYPED || it.lead.param == THICK }
+        val out = ArrayList<EditHandle>()
+        // 1441: with a free end on either hand both are there; what was left out before is why a frame had no arrow up.
+        for (e in ends.sortedBy { it.shape != "TOP" }) if (carried.none { abs(it.lead.way dot e.lead.way) > 0.7 } && out.none { it.lead.way dot e.lead.way > 0.7 }) out += e
+        return ends.filter { it in out }
     }
 
     /** Whether it takes the thing somewhere else and leaves it as large as it is. */
@@ -124,17 +178,26 @@ internal object Gizmo {
         return out
     }
 
-    /** The first level way and the one across it, and up. */
+    /** Up, and two level ways. 1441: red is the one nearer to the house's front on everything, whichever handle the engine names first. */
     private class Tints {
         private var first: Vec3? = null
         fun of(way: Vec3): Grip.Tint {
             if (abs(way.y) > 0.7) return Grip.Tint.UP
             val f = first ?: way.also { first = it }
-            return if (abs(f dot way) > 0.7) Grip.Tint.ALONG else Grip.Tint.ACROSS
+            return if ((abs(f dot way) > 0.7) == (abs(f.x) >= abs(f.z) - 1e-6)) Grip.Tint.ALONG else Grip.Tint.ACROSS
         }
     }
 
     const val TURN = "TURN"
+    /** Before the key of the handle a flat side is pulled by. */
+    const val FACE = "face|"
+    /** Between the keys of the two handles a tile goes by. */
+    const val BOTH = "&"
+    /** How far from a side its handle may stand and still be that side's, metres. */
+    private const val IN_PLANE = 0.12
+    /** A thing grown thicker has not gone anywhere. */
+    private const val THICK = "thickness"
+    private val THIRD = listOf(Grip.Tint.UP, Grip.Tint.ACROSS, Grip.Tint.ALONG)
     private val LEANS = setOf("lean", "leanX", "leanZ")
     private const val CORNER = "CORNER"
     private const val LOCAL = "LOCAL"

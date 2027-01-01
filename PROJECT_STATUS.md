@@ -12,6 +12,10 @@
 
 ## Current summary (read first)
 
+- **Android 1441**. Każdy wymiar z panelu ma uchwyt na modelu. Dotknięta płaska powierzchnia, także nowo powstała, podświetla się
+  i daje się ciągnąć własną strzałką. Spód ściany ramy schodzi do spodu balkonu, więc ząb obok niego znika. Belka łączy się z bokiem
+  balkonu także wtedy, gdy trafia w niego tylko częścią czoła. Gizmo ma trzy strzałki i kwadraty dla dwóch kierunków naraz.
+  Raport: `stage-reports/MARCOWKI_ANDROID_1441_KAZDA_POWIERZCHNIA.md`.
 - **Android 1440**. Przy uchwytach nie ma okienek z liczbami, dolny panel zsuwa się do czterech zakładek, a „Przyciągaj” stoi nad
   nim. Koniec belki docina się do skośnego boku balkonu, płyty lub ściany i przylega całą powierzchnią. Dwa elementy tego samego
   rodzaju można połączyć w parę symetryczną. Kominy trzymają wysokość ponad dachem. Szum trawy, ziemi, śniegu, kurzu i murów liczy

@@ -3,19 +3,22 @@
  * lower, taken away, or carried further out than the frame, up to where the balcony between them ends. What stands out
  * past the frame's face is a panel hosted on it; it is made again from the leg whenever the frame changes.
  */
-import { floorCorners, type WallPanel } from '@buildapp/model'
-import type { KindEditor } from './editor.js'
+import { floorCorners, type Vec2, type WallPanel } from '@buildapp/model'
+import { gradeOf } from './carried.js'
+import type { KindEditor, Refusal } from './editor.js'
+import { floorOf, refloor, solidAt } from './floors.js'
 import type { Vec3 } from './protocol.js'
 import { heightAt, partsOf, withLegs, SIDES, type Leg, type Side } from './frame-legs.js'
 import { roofFails } from './roof-carry.js'
 import { betweenLegs } from './roof-frames.js'
-import { add2, at3, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, r6, refuse, settle, sub2, unit2, type Finish, type Model, type NumberSpec, type Snap } from './roof-kit.js'
+import { DOWN, add2, at3, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, r6, refuse, settle, sub2, unit2, type Finish, type Model, type NumberSpec, type Snap } from './roof-kit.js'
 
 export const FRAME_FINISHES: readonly Finish[] = ['RENDER', 'TIMBER_VERTICAL', 'CONCRETE', 'STONE', 'BRICK', 'METAL']
 const LEG_ID = /^leg:(start|end):/
 /** A wall longer than this in front of a house is another wall. */
 const FURTHEST_M = 6
 const LEAST_REACH_M = 0.05
+const LEAST_HIGH_M = 0.2
 
 export const legId = (frame: string, side: Side): string => `leg:${side}:${frame}`
 export const frameOf = (m: Model, id: string): WallPanel | undefined => m.wallPanels.find((p) => p.id === id && p.role === 'GABLE_FRAME')
@@ -67,7 +70,12 @@ export function reachesFollowed(m: Model): Model {
       out = drop(out, 'wallPanels', [r.id])
       continue
     }
-    const height = Math.min(r.top[0].y - r.bottom[0].y, tallest(of.frame, of.side, of.leg))
+    // drawn down at the foot, its top stays where it is
+    const height = Math.min(r.top[0].y - of.leg.base, tallest(of.frame, of.side, of.leg))
+    if (height < LEAST_HIGH_M) {
+      out = drop(out, 'wallPanels', [r.id])
+      continue
+    }
     const next = reachPanel(of.frame, of.side, of.leg, lengthOf(r), height, r)
     if (JSON.stringify(next) !== JSON.stringify(r)) out = put(out, 'wallPanels', next)
   }
@@ -109,6 +117,83 @@ function fronts(m: Model, p: WallPanel): Snap[] {
   })
 }
 
+/** A leg on the plan: along the frame from its outer to its inner side, and out from the back of the frame to the front of what stands before it. */
+function plateOf(m: Model, p: WallPanel, side: Side, leg: Leg) {
+  const { u, n, start } = lie(p)
+  const away = side === 'end' ? u : { x: -u.x, z: -u.z }
+  const inner = add2(start, u, side === 'end' ? partsOf(p).L - leg.width : leg.width)
+  return { away, n, inner, width: leg.width, back: -p.thickness, front: lengthOf(reachOfLeg(m, p.id, side)) }
+}
+
+const headOfLeg = (p: WallPanel, side: Side, leg: Leg): number => { const { under, L } = partsOf(p); return heightAt(under, side === 'end' ? L - leg.width : leg.width) }
+
+/** How far the foot of a leg goes down and up, and what it may end level with there: a floor beside it, its top or its underside. */
+export function footReach(m: Model, p: WallPanel, side: Side, leg: Leg): { lo: number; hi: number; snaps: Snap[] } {
+  const y = elevationOf(m, p.levelId)
+  const at = plateOf(m, p, side, leg)
+  const near = (o: readonly Vec2[]): boolean => o.some((q) => { const v = sub2(q, at.inner); const [a, d] = [dot2(v, at.away), dot2(v, at.n)]; return a > -2.5 && a < at.width + 1 && d > at.back - 0.5 && d < at.front + 2.5 })
+  const floors = [...m.balconies, ...m.platforms, ...m.terraces].flatMap((f): Snap[] => {
+    const o = floorOf(m, f.id)
+    return o && near(o.outline) ? [o.top - f.thickness, o.top].map((h) => ({ value: r6(leg.base + y - h), code: 'SLAB_EDGE' as const, target: f.id })) : []
+  })
+  const other = partsOf(p).legs[side === 'end' ? 'start' : 'end']
+  const snaps = [...floors, ...(other ? [{ value: r6(leg.base - other.base), code: 'SAME_HEIGHT' as const, target: p.id }] : [])]
+  return { lo: Math.min(0, leg.base - headOfLeg(p, side, leg) + LEAST_HIGH_M), hi: Math.max(0, r6(leg.base + y - gradeOf(m))), snaps }
+}
+
+/** The part of [ring] on the side of the line through [at] that [n] looks to. */
+function halfOf(ring: readonly Vec2[], at: Vec2, n: Vec2): Vec2[] {
+  const d = ring.map((q) => dot2(sub2(q, at), n))
+  return ring.flatMap((q, i) => {
+    const k = (i + 1) % ring.length
+    const own = d[i] >= -1e-9 ? [q] : []
+    return d[i] * d[k] < -1e-12 ? [...own, add2(q, sub2(ring[k], q), d[i] / (d[i] - d[k]))] : own
+  })
+}
+
+/**
+ * The frame [id] with the feet of its legs put lower or higher. What of a balcony lay in the place of a leg makes way for
+ * it, so the two meet in one line; a wall in its way holds it.
+ */
+export function withFeet(m: Model, id: string, by: Partial<Record<Side, number>>): { model: Model } | { refusal: Refusal } {
+  const p = frameOf(m, id)
+  const parts = p && partsOf(p)
+  if (!p || !parts) return { refusal: { code: 'NOT_EDITABLE', target: id } }
+  const legs = { ...parts.legs }
+  for (const side of SIDES) {
+    const leg = legs[side]
+    if (!leg || !by[side]) continue
+    const base = r6(leg.base - (by[side] ?? 0))
+    if (headOfLeg(p, side, leg) - base < LEAST_HIGH_M - 1e-6) return { refusal: { code: 'TOO_SMALL', target: id } }
+    legs[side] = { ...leg, base }
+  }
+  const next = withLegs(p, parts, legs)
+  if (!next) return { refusal: { code: 'TOO_SMALL', target: id } }
+  let out = reachesFollowed(put(m, 'wallPanels', next))
+  const y = elevationOf(m, p.levelId)
+  for (const side of SIDES) {
+    const [was, leg] = [parts.legs[side], legs[side]]
+    if (!was || !leg || leg.base > was.base - 1e-6) continue
+    const at = plateOf(out, next, side, leg)
+    const spot = (a: number, d: number): Vec2 => add2(add2(at.inner, at.away, a), at.n, d)
+    for (let h = leg.base + 0.03; h < was.base - 0.03; h += 0.2) for (const a of [0.03, at.width / 2, at.width - 0.03]) for (const d of [at.back + 0.03, (at.back + at.front) / 2, at.front - 0.03]) {
+      const hit = solidAt(m, spot(a, d), y + h)
+      if (hit && hit !== id) return { refusal: { code: 'OVERLAPS', target: hit } }
+    }
+    for (const b of out.balconies) {
+      const f = floorOf(out, b.id)
+      if (!f || f.top - b.thickness > y + headOfLeg(next, side, leg) - 0.02 || f.top < y + leg.base + 0.02) continue
+      const lost = halfOf(f.outline, at.inner, at.away)
+      const within = lost.length > 2 && lost.every((q) => { const v = sub2(q, at.inner); return dot2(v, at.away) < at.width + 0.03 && dot2(v, at.n) > at.back - 0.03 && dot2(v, at.n) < at.front + 0.03 })
+      if (!within || Math.max(...lost.map((q) => dot2(sub2(q, at.inner), at.away))) < 0.005) continue
+      const done = refloor(out, f, halfOf(f.outline, at.inner, { x: -at.away.x, z: -at.away.z }))
+      if ('refusal' in done) return done
+      out = done.model
+    }
+  }
+  return { model: out }
+}
+
 /** [frame]: the editor of the whole, which knows what a leg's foot stands on. */
 export const frameLegOf = (whole: KindEditor): KindEditor => editorOf({
   takes: (m, id) => legOf(m, id) !== null,
@@ -138,13 +223,16 @@ export const frameLegOf = (whole: KindEditor): KindEditor => editorOf({
     }
     const round = (): Vec3[][] => {
       const own = face(0, () => head)
-      if (!reach) return [own]
+      // as it is seen: its front, its foot and both its sides
+      if (!reach) { const back = face(-p.thickness, () => head); return [own, ...[0, 1, 3].map((i) => [own[(i + 1) % 4], own[i], back[i], back[(i + 1) % 4]])] }
       const [back, front] = [face(0, () => leg.base + height), face(out, () => leg.base + height)]
       // the box before it, every side looking out, and what is left of its own face above that
       const sides = front.map((p, i) => [front[(i + 1) % 4], p, back[i], back[(i + 1) % 4]])
       return [front, ...sides, ...(own[2].y - back[2].y > 0.01 ? [[back[3], back[2], own[2], own[3]]] : [])]
     }
+    const foot = footReach(m, p, side, leg)
     const numbers: NumberSpec[] = [
+      { key: 'offsetBottom', group: 'PLACE', type: 'LENGTH', value: 0, lo: foot.lo, hi: foot.hi, snaps: foot.snaps },
       ...(upright ? [{ key: 'depth', group: 'SIZE' as const, type: 'LENGTH' as const, value: depth, lo: p.thickness, hi: Math.max(depth, p.thickness + FURTHEST_M), snaps: [...fronts(m, p), ...SIDES.filter((s) => s !== side && partsOf(p).legs[s]).map((s): Snap => ({ value: r6(p.thickness + lengthOf(reachOfLeg(m, p.id, s))), code: 'SAME_SIZE' }))], steady: true }] : []),
       { key: 'width', group: 'SIZE', type: 'LENGTH', value: leg.width, lo: Math.min(leg.width, 0.2), hi: Math.max(leg.width, Math.min(4, L - 0.3)), snaps: SIDES.flatMap((s): Snap[] => { const o = partsOf(p).legs[s]; return s !== side && o ? [{ value: o.width, code: 'SAME_SIZE' }] : [] }) },
       ...(reach ? [{ key: 'height', group: 'SIZE' as const, type: 'LENGTH' as const, value: height, lo: Math.min(height, 0.3), hi: Math.max(height, most), snaps: [{ value: most, code: 'SAME_HEIGHT' as const }], steady: true }] : []),
@@ -158,6 +246,7 @@ export const frameLegOf = (whole: KindEditor): KindEditor => editorOf({
       handles: [
         ...(upright ? [{ key: 'front', shape: 'SIDE' as const, at: at3(add2(middle, n, out), y + leg.base + Math.min(height, head - leg.base) / 2), axes: [{ param: 'depth', axis: at3(n, 0) }] }] : []),
         { key: 'inner', shape: 'SIDE', at: at3(add2(add2(outer, away, leg.out - leg.width), n, out / 2), y + (leg.base + head) / 2), axes: [{ param: 'width', axis: at3({ x: -away.x, z: -away.z }, 0) }] },
+        { key: 'under', shape: 'SIDE', at: at3(add2(add2(middle, away, leg.out), n, (out - p.thickness) / 2), y + leg.base), axes: [{ param: 'offsetBottom', axis: DOWN, lines: { edges: [at3(add2(middle, n, out), y + leg.base)] } }] },
         ...(reach ? [{ key: 'top', shape: 'TOP' as const, at: at3(add2(middle, n, out), y + leg.base + height), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 } }] }] : []),
         ...(reach ? [] : [{ key: 'foot', shape: 'CORNER' as const, at: at3(add2(outer, away, leg.out), y + leg.base), axes: [{ param: side === 'end' ? 'footLeft' : 'footRight', axis: at3(away, 0) }] }]),
       ],
@@ -178,6 +267,12 @@ export const frameLegOf = (whole: KindEditor): KindEditor => editorOf({
       if (!done.ok) return done
       const { [foot]: _, ...rest } = values
       return Object.keys(rest).length > 0 ? this.apply(done.model, id, rest) : done
+    }
+    if ('offsetBottom' in values) {
+      const done = withFeet(m, frame.id, { [side]: num(values, 'offsetBottom', 0) })
+      if ('refusal' in done) return { ok: false, refusal: done.refusal }
+      const { offsetBottom: _, ...rest } = values
+      return Object.keys(rest).length > 0 ? this.apply(done.model, id, rest) : settle(done.model)
     }
     if ('width' in values) {
       const parts = partsOf(frame)

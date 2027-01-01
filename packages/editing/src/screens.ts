@@ -5,12 +5,12 @@
 import { askew, follow } from './floor-lines.js'
 import type { Vec2, WallPanel } from '@buildapp/model'
 import type { Addition, KindEditor } from './editor.js'
-import { groundAt, overhead } from './carried.js'
+import { gradeOf, groundAt, overhead } from './carried.js'
 import { floorOf, freeSides, paired, reachOf, type Floor } from './floors.js'
 import { FRAME_FINISHES, frameOf } from './frame-parts.js'
 import { drawnAlong, groundLevel, hostWall, nearestFace, onWallOrPlot } from './ground.js'
 import { freshId } from './ids.js'
-import { add2, at3, clamp, deg, dot2, drawn, drop, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, r6, rad, refuse, settle, sub2, unit2, type Model, type Snap } from './roof-kit.js'
+import { DOWN, add2, at3, clamp, deg, dot2, drawn, drop, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, r6, rad, refuse, settle, sub2, unit2, type HandleSpec, type Model, type Snap } from './roof-kit.js'
 
 const UP = { x: 0, y: 1, z: 0 }
 const HEIGHT_M = 2.2
@@ -62,6 +62,7 @@ export const SCREEN_EDITOR: KindEditor = editorOf({
         { key: 'x', group: 'PLACE', type: 'LENGTH', value: mid.x, lo: mid.x - 20, hi: mid.x + 20, steady: true },
         { key: 'z', group: 'PLACE', type: 'LENGTH', value: mid.z, lo: mid.z - 20, hi: mid.z + 20, steady: true },
         { key: 'rotation', group: 'PLACE', type: 'ANGLE', value: turnOf(u), lo: -90, hi: 90, step: 1, snaps: [0, 45, -45, 90, -90].map((value) => ({ value, code: 'RIGHT_ANGLE' as const })), steady: true },
+        { key: 'offsetBottom', group: 'PLACE', type: 'LENGTH', value: 0, lo: Math.min(0, 0.2 - height), hi: Math.max(0, y - gradeOf(m)), snaps: [{ value: y - groundAt(m, mid, y + 0.1), code: 'SAME_HEIGHT' }], steady: true },
         { key: 'offsetStart', group: 'SHAPE', type: 'LENGTH', value: 0, lo: SHORTEST_M - L, hi: 20, steady: true },
         { key: 'offsetEnd', group: 'SHAPE', type: 'LENGTH', value: 0, lo: SHORTEST_M - L, hi: 20, steady: true },
       ],
@@ -71,6 +72,9 @@ export const SCREEN_EDITOR: KindEditor = editorOf({
         { key: 'start', shape: 'SIDE', at: at(a), axes: [{ param: 'offsetStart', axis: at3({ x: -u.x, z: -u.z }, 0), lines: { edges: [at3(a, y)] } }] },
         { key: 'end', shape: 'SIDE', at: at(b), axes: [{ param: 'offsetEnd', axis: at3(u, 0), lines: { edges: [at3(b, y)] } }] },
         { key: 'top', shape: 'TOP', at: at3(mid, y + height), axes: [{ param: 'height', axis: UP }] },
+        { key: 'bottom', shape: 'SIDE', at: at3(mid, y), axes: [{ param: 'offsetBottom', axis: DOWN }] },
+        // it grows to both its sides
+        ...[1, -1].map((k) => ({ key: k > 0 ? 'face' : 'back', shape: 'SIDE' as const, at: at(add2(mid, { x: -u.z, z: u.x }, (k * p.thickness) / 2)), axes: [{ param: 'thickness', axis: at3({ x: -u.z * k, z: u.x * k }, 0), perMetre: 2 }] })),
         { key: 'turn', shape: 'TURN', at: at(mid), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 } }] },
       ],
       actions: ['REMOVE', 'DUPLICATE'],
@@ -89,7 +93,10 @@ export const SCREEN_EDITOR: KindEditor = editorOf({
     to = add2(add2(to, by), way, num(values, 'offsetEnd', 0))
     if ('length' in values) to = add2(from, way, num(values, 'length', L))
     if (dot2(sub2(to, from), way) < SHORTEST_M - 1e-6) return refuse('TOO_SMALL', id)
-    return settle(paint(put(m, 'wallPanels', between(p, from, to, base, num(values, 'height', height), num(values, 'thickness', p.thickness))), 'wallPanels', [id], values))
+    const deeper = num(values, 'offsetBottom', 0)
+    const tall = r6(num(values, 'height', height) + deeper)
+    if (tall < Math.min(0.1, height)) return refuse('TOO_SMALL', id)
+    return settle(paint(put(m, 'wallPanels', between(p, from, to, r6(base - deeper), tall, num(values, 'thickness', p.thickness))), 'wallPanels', [id], values))
   },
   remove: (m, id) => (screenOf(m, id) ? settle(drop(m, 'wallPanels', [id])) : refuse('NOT_EDITABLE', id)),
   duplicate(m, id, at) {

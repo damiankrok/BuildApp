@@ -137,6 +137,12 @@ describe('floors as a whole, and walls that stand by themselves', () => {
   })
 })
 
+const frameFoot = (m: CanonicalBuildingModel, leg: string): number => {
+  const [, side, frame] = /^leg:(start|end):(.*)$/.exec(leg)!
+  const { bottom } = m.wallPanels.find((p) => p.id === frame)!
+  return bottom[side === 'start' ? 0 : bottom.length - 1].y
+}
+
 describe('on every shipped house', () => {
   it('each number of each leg goes to both its ends, and the house stays a house', () => {
     let legs = 0
@@ -148,7 +154,9 @@ describe('on every shipped house', () => {
         if (to === undefined || Math.abs(to - (q.value as number)) < 1e-6) continue
         const m = done(h.model, { type: 'SET', target: id, values: { [q.key]: to } })
         const left = EDITORS.find((e) => e.takes(m, id))
-        expect(left?.sheet(m, id)?.params.find((x) => x.key === q.key)?.value).toBeCloseTo(to, 3)
+        // how far down a foot goes is said from where it stands
+        if (q.key === 'offsetBottom') expect(frameFoot(h.model, id) - frameFoot(m, id)).toBeCloseTo(to, 3)
+        else expect(left?.sheet(m, id)?.params.find((x) => x.key === q.key)?.value).toBeCloseTo(to, 3)
         expect(m.wallPanels.filter((x) => x.id.includes(':reach-')).length).toBe(q.key === 'depth' ? 1 : 0)
       }
     }

@@ -24,7 +24,8 @@ internal enum class EditTab(@StringRes val word: Int, val mode: GizmoMode?) {
 
         /** An edge that is dragged by its own handle needs no number beside the width or the length it changes. */
         private fun dragged(p: EditParam, sheet: EditSheet) = (p.key in EDGES || p.key.startsWith("edgeM")) &&
-            sheet.params.any { (it.key == "width" || it.key == "length") && !it.fixed } && sheet.handles.any { h -> h.axes.any { it.param == p.key } }
+            // How far down a leg goes is no part of how wide it is (1441): its number stays.
+            sheet.params.any { (if (p.key == "offsetTop" || p.key == "offsetBottom") it.key == "height" else it.key == "width" || it.key == "length") && !it.fixed } && sheet.handles.any { h -> h.axes.any { it.param == p.key } }
 
         /** Whatever the engine offers has its place: a group nobody has heard of is a matter of shape. */
         fun of(p: EditParam, sheet: EditSheet): EditTab = when {

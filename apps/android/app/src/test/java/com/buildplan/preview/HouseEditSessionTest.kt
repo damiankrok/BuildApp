@@ -12,6 +12,7 @@ import com.buildplan.preview.ui.edit.EditSession
 import com.buildplan.preview.ui.edit.EditSpot
 import com.buildplan.preview.ui.edit.EditTab
 import com.buildplan.preview.ui.edit.EditWord
+import com.buildplan.preview.ui.edit.Gizmo
 import com.buildplan.preview.ui.edit.GizmoMode
 import com.buildplan.preview.ui.edit.PullTick
 import com.buildplan.preview.ui.edit.Sight
@@ -525,6 +526,32 @@ class HouseEditSessionTest {
         assertEquals(BundleVec3(1.0, 0.0, 2.0), engine.done.single().at)
     }
 
+    /** OWNER (1441): "dotknąć trójkąt powstały pod elewacją" and two sides at once. */
+    @Test fun theSideThatWasTouchedIsPulledByItselfAndATilePullsTwo() {
+        engine.sheets["leg"] = EditSheet("leg", "FRAME_LEG", params = listOf(ScriptedEditor.length("width", 0.6, 0.2, 2.0), ScriptedEditor.length("offsetBottom", 0.0, -1.0, 3.0)),
+            handles = listOf(EditHandle("inner", "SIDE", BundleVec3(1.0, 1.0, 0.0), listOf(EditAxis("width", BundleVec3(1.0, 0.0, 0.0), 1.0, 0.2, 2.0, 0.01))),
+                EditHandle("under", "SIDE", BundleVec3(0.5, 0.0, 0.0), listOf(EditAxis("offsetBottom", BundleVec3(0.0, -1.0, 0.0), 1.0, -1.0, 3.0, 0.01)))))
+        session.touch(Offset(5f, 5f), listOf("leg"), 20f, ray = com.buildplan.preview.camera.TapRay.Ray(Vec3(0.0, -3.0, 0.0), Vec3.UP))
+        assertNotNull(session.aimed)
+        session.use(GizmoMode.SIZE)
+        assertTrue(session.handles.any { it.key == "inner&under" })
+        session.faced(com.buildplan.preview.ui.edit.FlatFace("leg", Vec3(0.3, 0.0, 0.0), Vec3.UP * -1.0, emptyList(), emptyList()))
+        assertEquals("face|under", session.handles.last().key)
+        assertTrue(session.grab("face|under", Offset.Zero, sight, Vec3(0.0, 0.0, 9.0), 1f))
+        session.pull(Offset(0f, 60f))
+        val by = session.hold!!.values().getValue("offsetBottom")
+        assertTrue("$by", by > 0)
+        session.letGo()
+        assertEquals(setOf("offsetBottom"), engine.done.last().values!!.keys)
+        assertEquals("the side is looked for where it was pulled to", -by, session.faceGone.y, 1e-6)
+        assertTrue(session.grab("inner&under", Offset.Zero, sight, Vec3(0.0, 0.0, 9.0), 1f))
+        session.pull(Offset(40f, 60f))
+        session.letGo()
+        assertEquals(setOf("width", "offsetBottom"), engine.done.last().values!!.keys)
+        session.choose("leg")
+        assertNull("taken by its name it has no side in hand", session.face)
+    }
+
     @Test fun aSlopeHasTwoGizmosAndAThingCarriedAnArrowForEachWay() {
         val across = listOf(EditAxis("slide", BundleVec3(0.8, 0.6, 0.0), 1.0, -1.0, 1.0, 0.05), EditAxis("across", BundleVec3(-0.6, 0.8, 0.0), 1.0, -1.0, 1.0, 0.05))
         val level = listOf(EditAxis("offset", BundleVec3(1.0, 0.0, 0.0), 1.0, 0.0, 3.0, 0.05), EditAxis("sill", BundleVec3(0.0, 1.0, 0.0), 1.0, 0.0, 2.0, 0.05))
@@ -532,14 +559,14 @@ class HouseEditSessionTest {
             handles = listOf(EditHandle("move", "MOVE", BundleVec3(), level, "WORLD"), EditHandle("move-local", "MOVE", BundleVec3(), across, "LOCAL"), ScriptedEditor.side("end", "width")))
         session.choose("raked")
         assertTrue(session.sloped)
-        assertEquals(listOf("move-local", "move-local:slide", "move-local:across"), session.handles.map { it.key })
+        assertEquals(listOf("move-local", "move-local:slide", "move-local:across"), session.handles.map { it.key }.filter { Gizmo.BOTH !in it })
         assertSame("one list while nothing changes: the drawing keeps its places by it", session.handles, session.handles)
         assertTrue(session.grab("move-local:slide", Offset(0f, 0f), sight, Vec3(0.0, 0.0, 9.0), 1f))
         session.pull(Offset(40f, -10f))
         session.letGo()
         assertEquals("one way only", setOf("slide"), engine.done.single().values!!.keys)
         session.turnGizmo(false)
-        assertEquals(listOf("move", "move:offset", "move:sill"), session.handles.map { it.key })
+        assertEquals(listOf("move", "move:offset", "move:sill"), session.handles.map { it.key }.filter { Gizmo.BOTH !in it })
         session.use(GizmoMode.SIZE)
         assertEquals("the sides are another tool", listOf("end"), session.handles.map { it.key })
         session.use(GizmoMode.TURN)

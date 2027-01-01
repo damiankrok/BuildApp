@@ -89,6 +89,19 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
         if (chosen == null || scene.objectById(chosen) == null && scene.levels.none { it.id == chosen }) { outline = null; return@LaunchedEffect }
         outline = withContext(Dispatchers.Default) { outlineOf(chosen, scene) }
     }
+    // 1441: the flat side under the finger, read off the house as it is drawn now: after each change anew.
+    val aimed = session.aimed
+    LaunchedEffect(scene, chosen, aimed, loops) {
+        val ray = aimed ?: return@LaunchedEffect
+        val id = chosen ?: return@LaunchedEffect
+        val was = session.face?.takeIf { it.of == id }
+        val gone = session.faceGone
+        val o = scene.objectById(EditPick.objectOf(id))?.takeIf { it.hasGeometry } ?: return@LaunchedEffect session.faced(null)
+        val found = withContext(Dispatchers.Default) {
+            (was?.again(o, gone) ?: FlatFace.under(id, o, ray))?.let { f -> if (id.startsWith(EditPick.FACE)) f.within(pictured(loops)) else f }
+        }
+        session.faced(found)
+    }
     val rise = remember(chosen) { Animatable(if (motion.reduced) 1f else 0f) }
     LaunchedEffect(chosen) { rise.animateTo(1f, motion.enter()) }
     outline?.takeIf { chosen != null }?.let { o ->
@@ -156,7 +169,10 @@ internal fun EditStage(model: PreviewViewModel, scene: ModelScene, edit: HouseEd
         val edge = 26.dp.toPx()
         val window = Rect(free.left + edge, free.top + edge, (size.width - free.right - edge).coerceAtLeast(free.left + edge + 1), (size.height - free.bottom - edge).coerceAtLeast(free.top + edge + 1))
         model.flowPulse
-        stage.lay(session.grips, if (pull == null) session.middle?.plus(model.drift(chosen)) else session.middle, projection, window, pull?.takeIf { share > 0 }, shift, 1.dp.toPx() * spread.value)
+        stage.lay(session.grips, if (pull == null) session.middle?.plus(model.drift(chosen)) else session.middle, projection, window, pull?.takeIf { share > 0 }, shift, 1.dp.toPx() * spread.value, model.outlineEye())
+        session.face?.takeIf { it.of == chosen && session.grips.isNotEmpty() && !session.flat && !session.painting }?.let { f ->
+            paint.run { face(f, projection, (if (pull?.handle?.key?.startsWith(Gizmo.FACE) == true) shift else Vec3.ZERO) + model.drift(chosen), alpha) }
+        }
         if (hold != null) drawAlignment(hold, session.sheet, projection, alpha)
         // 1440: at rest the house carries no number at all; what is being moved shows how far it is to what stands about it.
         (hold ?: session.settling)?.takeIf { session.mode == GizmoMode.MOVE }?.let { numbers.run { drawTapes(projection, window, tagStyle, it, alpha) } }
@@ -355,7 +371,7 @@ private fun SpokenHandles(session: EditSession, stage: HandleStage) {
     val type = stringResource(R.string.house_edit_type)
     stage.rested
     // The arms say what the ball in the middle says.
-    for (h in session.grips.filter { it.kind != Grip.Kind.FREE }.map { it.handle }) for ((k, a) in session.waysOf(h).withIndex()) key(h.key, a.param) {
+    for (h in session.grips.filter { it.kind != Grip.Kind.FREE && it.kind != Grip.Kind.TILE && it.kind != Grip.Kind.GHOST }.map { it.handle }) for ((k, a) in session.waysOf(h).withIndex()) key(h.key, a.param) {
         val value = session.now(a.param)
         val read = session.reading(a.param, value)
         val name = paramWord(read.param, session.sheet?.kind)

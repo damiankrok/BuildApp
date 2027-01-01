@@ -334,3 +334,31 @@ byte as one made from nothing (`engine.test.ts`).
 **In the app.** No number stands on the house at rest; one is shown by the finger during a pull and for a second after. The glass
 is drawn down to its four words and up again (`EditSession.fold`, remembered); "Wygląd" brings it up by itself. "Przyciągaj"
 stands beside the glass, "Symetria" among the actions of the thing in hand.
+
+## Every dimension by hand, any flat side, the whole gizmo (1441)
+
+What the owner met in 1440, and where each came from:
+
+| Seen | Cause | Now |
+|---|---|---|
+| A number in the panel with no handle | `sidesOf` gave sides only to deep level beams; nothing gave a handle to the thickness of walls, roofs, balconies, canopies, screens, to a storey's height, to a column's sides, to the foot of a frame | each has one; `every-dimension.test.ts` walks the demo house and fails on a size without a handle |
+| A beam stops when one corner of a balcony touches it | `fitting.ts/ahead` wanted both corners and the middle of the end before the side | 2 cm of the end before a side is enough; the end is cut along that side's line, so what stands out past it ends in the same plane |
+| The underside of a frame beside a drawn-in balcony cannot be taken | the leg had no number for its foot, and its outline was its front only | `offsetBottom`, with the top and underside of floors near by as guides; a balcony's rest that lay in the leg's place makes way (`withFeet`) |
+| Two arms of the gizmo, or a part of it off the picture | `Gizmo.outward` left out a line with a free end on either hand; the gizmo kept only 60 % of an arm from the edge of the picture | both ends are there, a way that cannot be gone is a faint stub, the whole tool stays in the picture |
+
+**Engine.** Differences from where a thing stands are `offsetTop`, `offsetBottom`, `edgeMin/MaxX/Z`; they read 0 and keep their
+meaning in the log of edits. Thickness grows the way the thing is fastened: an outside wall inwards, a partition both ways, a pitched
+roof upwards square to its slope, a flat one downwards. The band over the legs of a frame has `thickness`, its upper line stays
+under the roof.
+
+**Flat sides** (`FlatFace.kt`). After a touch the app reads the flat side under the finger off the drawn triangles: what lies in
+one plane and holds together along more than a point. It is read anew after each change (nearest side that looks the same way), so a side
+that has only just come to be needs no name and no id. `Gizmo.facing` finds what pulls it: a handle that goes its way and stands in it,
+else what carries the thing along that line. It adds no truth: the edit is the handle's own.
+
+**Gizmo.** A `TILE` between two arms is a handle with the axes of both (`a&b`), so `HandlePull` solves it as it does a ball. Of the tiles
+between the same two lines only the one turned to the eye is shown. Red is the level way nearer to the house's front on
+everything, green the one across it, blue up. `face|key` is the handle `key` taken at the touched place.
+
+**State.** Modes, words, the chosen word and the arms are worked out in one derived state. As five that followed from one another, a
+read outside a frame could meet two of them from different moments and Compose threw.

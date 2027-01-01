@@ -244,18 +244,45 @@ internal class EditSession(
 
     /** What the owner wants to do with the thing: it stays from one thing to the next, where that can be done. */
     private var wanted by mutableStateOf<EditTab?>(null)
+    /**
+     * 1441: all that follows from the thing in hand and the chosen word, worked out at once. As five values that each
+     * followed from the others, one read outside a frame could find two of them from different moments, and Compose threw.
+     */
+    private class Tools(val modes: Set<GizmoMode>, val tabs: List<EditTab>, val tab: EditTab, val gizmo: List<Grip>)
+    private val tools: Tools by derivedStateOf {
+        val of = sheet
+        val modes = of?.takeIf { !painting }?.let { Gizmo.modes(it, this.local) }.orEmpty()
+        val tabs = of?.let { EditTab.of(it, if (this.flat) emptySet() else modes) }.orEmpty().let { all -> if (painting) all.filter { it == EditTab.LOOK } else all }
+        val tab = wanted?.takeIf { it in tabs } ?: tabs.firstOrNull { it.mode in modes } ?: tabs.firstOrNull() ?: EditTab.MOVE
+        Tools(modes, tabs, tab, of?.takeIf { tab.mode in modes }?.let { Gizmo.grips(it, this.local, tab.mode ?: GizmoMode.MOVE) }.orEmpty())
+    }
     /** What can be done with the thing in hand. */
-    val modes: Set<GizmoMode> by derivedStateOf { sheet?.takeIf { !painting }?.let { Gizmo.modes(it, this.local) }.orEmpty() }
+    val modes: Set<GizmoMode> get() = tools.modes
     /** The words on the glass for it, and the one that is chosen. */
-    val tabs: List<EditTab> by derivedStateOf { sheet?.let { EditTab.of(it, if (this.flat) emptySet() else modes) }.orEmpty().let { all -> if (painting) all.filter { it == EditTab.LOOK } else all } }
-    val tab: EditTab by derivedStateOf { wanted?.takeIf { it in tabs } ?: tabs.firstOrNull { it.mode in modes } ?: tabs.firstOrNull() ?: EditTab.MOVE }
-    val mode: GizmoMode by derivedStateOf { tab.mode ?: GizmoMode.MOVE }
+    val tabs: List<EditTab> get() = tools.tabs
+    val tab: EditTab get() = tools.tab
+    val mode: GizmoMode get() = tab.mode ?: GizmoMode.MOVE
 
     /** The arms of the thing in hand, whatever the glass shows. */
-    val gizmo: List<Grip> by derivedStateOf { sheet?.takeIf { tab.mode in modes }?.let { Gizmo.grips(it, this.local, mode) }.orEmpty() }
+    val gizmo: List<Grip> get() = tools.gizmo
     /** Those that can be taken: the sheet's, once it is of the thing in hand. */
-    val grips: List<Grip> by derivedStateOf { if (page == EditPage.Sheet && sheet?.target == chosen) gizmo else emptyList() }
-    val handles: List<EditHandle> by derivedStateOf { if (this.flat) flatHandles else grips.map { it.handle } }
+    val grips: List<Grip> by derivedStateOf { if (page == EditPage.Sheet && sheet?.target == chosen) tools.let { it.gizmo + listOfNotNull(facing(it)) } else emptyList() }
+
+    /** Where the finger went into the house when it took the thing in hand; null: it was taken by its name. */
+    var aimed by mutableStateOf<com.buildplan.preview.camera.TapRay.Ray?>(null)
+        private set
+    /** The flat side of the thing in hand that was touched, as the house is drawn now (1441). */
+    var face by mutableStateOf<FlatFace?>(null)
+    /** How far that side has been pulled since it was last read off the house. */
+    var faceGone: Vec3 = Vec3.ZERO
+        private set
+    private fun facing(now: Tools): Grip? {
+        val f = face?.takeIf { !this.flat && !painting && it.of == chosen && (now.tab.mode == GizmoMode.MOVE || now.tab.mode == GizmoMode.SIZE) }
+        val s = sheet
+        return if (f == null || s == null || now.gizmo.isEmpty()) null else Gizmo.facing(s, this.local, f)
+    }
+    fun faced(now: FlatFace?) { face = now; faceGone = Vec3.ZERO }
+    val handles: List<EditHandle> by derivedStateOf { if (this.flat) flatHandles else grips.filter { it.kind != Grip.Kind.GHOST }.map { it.handle } }
     private val flatHandles: List<EditHandle> by derivedStateOf { if (page == EditPage.Sheet) sheet?.takeIf { it.target == chosen }?.let(FlatHandles::of).orEmpty() else emptyList() }
     /** The middle of the thing, where its gizmo stands. */
     val middle: Vec3? by derivedStateOf { sheet?.let { Gizmo.middle(it, this.local) } }
@@ -302,10 +329,12 @@ internal class EditSession(
      * taken in hand by themselves; the second touch then has the whole of it. [spots]: where on each of them it is: paint
      * goes on the surface under the finger, whichever thing of it the ray met first and however often it is touched.
      */
-    fun touch(at: Offset, ids: List<String>, near: Float, spot: Vec3? = null, part: Vec3? = null, spots: (String) -> Vec3? = { null }) {
+    fun touch(at: Offset, ids: List<String>, near: Float, spot: Vec3? = null, part: Vec3? = null, spots: (String) -> Vec3? = { null }, ray: com.buildplan.preview.camera.TapRay.Ray? = null) {
         settleTuning()
         page = EditPage.Sheet
         pointed = spot
+        faced(null)
+        aimed = ray
         val again = touched?.let { apart(it, at) <= near / 2 } == true
         touched = at
         if (ids.isEmpty()) {
@@ -324,6 +353,8 @@ internal class EditSession(
         settleTuning()
         pointed = null
         touched = null
+        faced(null)
+        aimed = null
         page = EditPage.Sheet
         if (id == null) drop(null) else look(listOf(id) + hostsOf(id), part = part)
     }
@@ -423,6 +454,7 @@ internal class EditSession(
         caught = emptyList()
         if (target == null) return forgetPull()
         if (!working && h.values().isEmpty()) return forgetPull()
+        if (h.handle.key.startsWith(Gizmo.FACE)) faceGone += h.gone
         // It stands where it could stand last, and there it stays.
         val last = good
         if (flat && blocked && last == null) { why?.let { say(EditWord.Refused(it, h.handle.key, typeOf(h))) }; return forgetPull() }
@@ -581,7 +613,7 @@ internal class EditSession(
     }
 
     /** The size a difference is added to: an end of a wall or a side of a window goes by so much, and it comes out so long. */
-    private fun sizeOf(of: EditSheet, key: String): EditParam? = if (of.kind == "ROOM" || of.kind == "CHIMNEY") ACROSS[key]?.let { k -> of.params.firstOrNull { it.key == k } } else if (key == "offsetBottom" || key == "offsetTop") of.params.firstOrNull { it.key == "height" } else if (key !in ENDS) null else of.params.firstOrNull { it.key == "length" } ?: of.params.firstOrNull { it.key == "width" }
+    private fun sizeOf(of: EditSheet, key: String): EditParam? = if (of.kind == "ROOM" || of.kind == "CHIMNEY" || of.kind == "COLUMN") ACROSS[key]?.let { k -> of.params.firstOrNull { it.key == k } } else if (key == "offsetBottom" || key == "offsetTop") of.params.firstOrNull { it.key == "height" } else if (key !in ENDS) null else of.params.firstOrNull { it.key == "length" } ?: of.params.firstOrNull { it.key == "width" }
     private fun reads(of: EditSheet): (String) -> Double = { key -> sizeOf(of, key)?.number ?: 0.0 }
 
     private fun readings(h: HandleHold): List<Reading> = h.ways.mapIndexed { i, w -> reading(w.param, h.places[i].value) }
@@ -1023,7 +1055,7 @@ internal class EditSession(
         private val ACROSS = mapOf("edgeMinX" to "width", "edgeMaxX" to "width", "edgeMinZ" to "depth", "edgeMaxZ" to "depth")
 
         /** How far it has gone from where it stood. */
-        private val MOVED = setOf("push", "slide", "across")
+        private val MOVED = setOf("push", "slide", "across", "offsetTop", "offsetBottom")
         private val CORNERS = Regex("(corner|edge)[1-8].*")
 
         /** What goes with the finger as it is, drawn by itself, wherever the house is seen from. */

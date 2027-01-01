@@ -14,9 +14,11 @@ type EndOf = 'start' | 'end'
 /** How near its nearest corner has to come to the side for the whole end to be laid to it, and how far in it may already be. */
 const TOUCHES_M = 0.006
 const PAST_M = 0.03
+/** Of the end, at least so much has to lie before a side for the two to meet: one corner of a balcony is enough, a graze is not. */
+const MEETS_M = 0.02
 /** Squarer to the side than this there is nothing to cut; further aslant the end would be a blade. */
 const SQUARE = Math.cos((0.25 * Math.PI) / 180)
-const BLADE = Math.cos((60 * Math.PI) / 180)
+const BLADE = Math.cos((80 * Math.PI) / 180)
 
 /** Every upright side that stands between [y0] and [y1]. */
 export function facesAt(m: Model, y0: number, y1: number, skip: ReadonlySet<string> = new Set()): Face[] {
@@ -43,28 +45,32 @@ export function facesAt(m: Model, y0: number, y1: number, skip: ReadonlySet<stri
   return out
 }
 
-/** The side the end [e] of [s] looks at aslant: how far on the middle of the end meets it, and how far its nearest corner. */
-function ahead(faces: readonly Face[], s: Member, e: EndOf, most: number): { face: Face; middle: number; corner: number } | null {
+type Ahead = { face: Face; /** how far on the middle of the end comes to the line of the side */ middle: number; /** how far on the middle of what meets comes to the side itself */ meets: number; /** how far on the first of it does */ corner: number }
+
+/**
+ * The side the end [e] of [s] comes to first. Only a part of the end need lie before it: what stands out beside it is
+ * cut along the same line, so the two go on in one plane. Null too when that side stands square: there is nothing to cut.
+ */
+function ahead(faces: readonly Face[], s: Member, e: EndOf, most: number): Ahead | null {
   const out = unit2(e === 'end' ? sub2(flat(s.end), flat(s.start)) : sub2(flat(s.start), flat(s.end)))
   const side = { x: -out.z, z: out.x }
   const from = flat(s[e])
-  let best: { face: Face; middle: number; corner: number } | null = null
-  for (const f of faces) {
+  const long = len2(sub2(flat(s.end), flat(s.start)))
+  const before = faces.flatMap((f) => {
     const facing = -dot2(f.n, out)
-    if (facing > SQUARE || facing < BLADE) continue
-    const along = unit2(sub2(f.b, f.a))
-    const L = len2(sub2(f.b, f.a))
-    const at = [-s.depth / 2, 0, s.depth / 2].map((k) => {
-      const p = add2(from, side, k)
-      const t = dot2(sub2(f.a, p), f.n) / dot2(out, f.n)
-      return { t, u: dot2(sub2(add2(p, out, t), f.a), along) }
-    })
-    if (at.some((x) => x.u < -0.02 || x.u > L + 0.02)) continue
-    const corner = Math.min(...at.map((x) => x.t))
-    if (corner > most || at[1].t < -PAST_M || (best && best.corner <= corner)) continue
-    best = { face: f, middle: at[1].t, corner }
-  }
-  return best
+    if (facing < 0.01) return []
+    const [a, b] = [dot2(sub2(f.a, from), side), dot2(sub2(f.b, from), side)].sort((p, q) => p - q)
+    const [lo, hi] = [Math.max(a, -s.depth / 2), Math.min(b, s.depth / 2)]
+    if (hi - lo < Math.min(MEETS_M, s.depth / 4)) return []
+    const t = (c: number): number => dot2(sub2(f.a, add2(from, side, c)), f.n) / dot2(out, f.n)
+    return [{ f, facing, lo, hi, t, corner: Math.min(t(lo), t(hi)), meets: t((lo + hi) / 2) }]
+  }).filter((x) => x.corner <= most && x.meets >= -PAST_M)
+  // the one whose line no other side stands before; in a nook there is none, and the nearest has it
+  const clear = (x: (typeof before)[number]): boolean => before.every((o) => o === x || [o.lo, o.hi].every((c) => o.t(c) > x.t(c) - 0.003))
+  const best = before.find(clear) ?? [...before].sort((p, q) => p.corner - q.corner)[0]
+  if (!best || best.facing > SQUARE || best.facing < BLADE) return null
+  const ends = [best.t(-s.depth / 2), best.t(s.depth / 2)]
+  return long + Math.min(...ends) < 0.05 ? null : { face: best.f, middle: best.t(0), meets: best.meets, corner: best.corner }
 }
 
 const facesOf = (m: Model, s: Member): Face[] => facesAt(m, s.start.y - s.width / 2, s.start.y + s.width / 2, new Set([s.id]))
@@ -73,7 +79,7 @@ const facesOf = (m: Model, s: Member): Face[] => facesAt(m, s.start.y - s.width 
 export function fitsAhead(m: Model, s: Member, e: EndOf, most = 3): { by: number; face: Face; line: [Vec3, Vec3] } | null {
   const hit = isLevel(s) ? ahead(facesOf(m, s), s, e, most) : null
   const y = s.start.y - s.width / 2
-  return hit ? { by: hit.middle, face: hit.face, line: [at3(hit.face.a, y), at3(hit.face.b, y)] } : null
+  return hit ? { by: hit.meets, face: hit.face, line: [at3(hit.face.a, y), at3(hit.face.b, y)] } : null
 }
 
 /** [s] with each end that has come to a side standing aslant laid along it. */

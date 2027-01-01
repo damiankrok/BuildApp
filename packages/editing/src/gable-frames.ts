@@ -6,11 +6,11 @@
 import type { WallPanel } from '@buildapp/model'
 import { groundAt } from './carried.js'
 import type { KindEditor } from './editor.js'
-import { heightAt, partsOf, SIDES, withLegs, type FrameLegs, type Leg, type Side } from './frame-legs.js'
+import { bandOf, withBand, heightAt, partsOf, SIDES, withLegs, type FrameLegs, type Leg, type Side } from './frame-legs.js'
 import { roofFails } from './roof-carry.js'
 import { betweenLegs } from './roof-frames.js'
-import { FRAME_FINISHES, frameOf, reachesFollowed, reachesOf } from './frame-parts.js'
-import { add2, at3, editorOf, elevationOf, lookParams, num, paint, put, r6, refuse, settle, sub2, unit2, type Model } from './roof-kit.js'
+import { footReach, FRAME_FINISHES, frameOf, withFeet, reachesFollowed, reachesOf } from './frame-parts.js'
+import { DOWN, add2, at3, editorOf, elevationOf, lookParams, num, paint, put, r6, refuse, settle, sub2, unit2, type Model } from './roof-kit.js'
 
 /** Seen from in front of the gable, the end the panel starts at is on the right. */
 const SEEN = { LEFT: 'end', RIGHT: 'start' } as const
@@ -67,16 +67,25 @@ export const gableFrameOf = (roof: KindEditor): KindEditor => editorOf({
       const outer = side === 'end' ? add2(start, u, L) : start
       return [{ side, leg, away, outer }]
     })
+    const feet = sides.map(({ side, leg }) => footReach(m, p, side, leg))
+    const band = bandOf(p)
+    // the legs keep a hand under it, and it keeps to the gable
+    const thickest = r6(Math.min(1.5, ...sides.map(({ side, leg }) => band.thickness + (heightAt(partsOf(p).under, side === 'end' ? L - leg.width : leg.width) - leg.base - 0.3) * band.cos)))
     return {
       kind: 'GABLE_FRAME',
       name: null,
       numbers: [
         ...(over && deep(over.hi) - Math.max(0.1, deep(over.lo)) > 0.02 ? [{ key: 'depth', group: 'SIZE' as const, type: 'LENGTH' as const, value: p.thickness, lo: Math.min(p.thickness, Math.max(0.1, deep(over.lo))), hi: Math.max(p.thickness, deep(over.hi)), steady: true }] : []),
         ...(width === undefined ? [] : [{ key: 'width', group: 'SIZE' as const, type: 'LENGTH' as const, value: width, lo: Math.min(width, 0.2), hi: Math.max(width, 1.5) }]),
+        ...(thickest > band.thickness + 0.005 ? [{ key: 'thickness', group: 'SIZE' as const, type: 'LENGTH' as const, value: band.thickness, lo: Math.min(band.thickness, 0.1), hi: thickest }] : []),
+        ...(feet.length > 0 ? [{ key: 'offsetBottom', group: 'PLACE' as const, type: 'LENGTH' as const, value: 0, lo: Math.max(...feet.map((f) => f.lo)), hi: Math.min(...feet.map((f) => f.hi)), snaps: feet.flatMap((f) => f.snaps).filter((s) => s.target !== id) }] : []),
         ...sides.map(({ side, leg }) => ({ key: FOOT[side], group: 'SHAPE' as const, type: 'LENGTH' as const, value: leg.out, lo: 0, hi: Math.max(FOOT_MOST, leg.out), snaps: [{ value: 0, code: 'RIGHT_ANGLE' as const }] })),
       ],
       others: [{ key: 'legs', group: 'SHAPE', type: 'CHOICE', value: standing(legs), options: ['BOTH', 'LEFT', 'RIGHT', 'NONE'] }, ...lookParams(m, p.materialId, FRAME_FINISHES)],
-      handles: [...(over ? [{ key: 'front', shape: 'SIDE' as const, at: at3(face, y + (heightAt(partsOf(p).top, L / 2) + heightAt(partsOf(p).under, L / 2)) / 2), axes: [{ param: 'depth', axis: at3(n, 0) }] }] : []), ...sides.flatMap(({ side, leg, away, outer }) => {
+      handles: [...(thickest > band.thickness + 0.005 ? SIDES.map((side) => {
+        const b = bandOf(p, side)
+        return { key: `band-${side}`, shape: 'SIDE' as const, at: at3(add2(add2(start, u, b.u), n, -p.thickness / 2), y + b.y), axes: [{ param: 'thickness', axis: { x: u.x * b.down.u, y: b.down.y, z: u.z * b.down.u } }] }
+      }) : []), ...sides.slice(0, 1).map(({ leg, away, outer }) => ({ key: 'under', shape: 'SIDE' as const, at: at3(add2(add2(outer, away, leg.out - leg.width / 2), n, -p.thickness / 2), y + leg.base), axes: [{ param: 'offsetBottom', axis: DOWN }] })), ...(over ? [{ key: 'front', shape: 'SIDE' as const, at: at3(face, y + (heightAt(partsOf(p).top, L / 2) + heightAt(partsOf(p).under, L / 2)) / 2), axes: [{ param: 'depth', axis: at3(n, 0) }] }] : []), ...sides.flatMap(({ side, leg, away, outer }) => {
         const head = heightAt(partsOf(p).under, side === 'end' ? L - leg.width : leg.width)
         const inner = add2(outer, away, leg.out / 2 - leg.width)
         return [
@@ -98,6 +107,22 @@ export const gableFrameOf = (roof: KindEditor): KindEditor => editorOf({
       m = reachesFollowed(done.model)
       p = frameOf(m, id)
       if (!p) return refuse('ROOF_WOULD_BREAK', id)
+    }
+    if ('offsetBottom' in values) {
+      const by = num(values, 'offsetBottom', 0)
+      const done = withFeet(m, id, { start: by, end: by })
+      if ('refusal' in done) return { ok: false, refusal: done.refusal }
+      m = done.model
+      p = frameOf(m, id)
+      if (!p) return refuse('ROOF_WOULD_BREAK', id)
+    }
+    if ('thickness' in values) {
+      const next = withBand(p, num(values, 'thickness', 0))
+      if (!next || partsOf(next).under.some((q) => q.y < 0.1) || SIDES.some((s) => { const { legs, under, L } = partsOf(next); const leg = legs[s]; return leg && heightAt(under, s === 'end' ? L - leg.width : leg.width) - leg.base < 0.2 })) return refuse('TOO_SMALL', id)
+      m = reachesFollowed(put(m, 'wallPanels', next))
+      const fails = roofFails(before, m)
+      if (fails) return { ok: false, refusal: fails }
+      p = next
     }
     const parts = partsOf(p)
     let out = m

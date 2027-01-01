@@ -19,6 +19,7 @@ import com.buildplan.preview.ui.PreviewViewModel
 import com.buildplan.preview.ui.edit.EditPage
 import com.buildplan.preview.ui.edit.EditSession
 import com.buildplan.preview.ui.edit.EditTab
+import com.buildplan.preview.ui.edit.point
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
@@ -163,6 +164,8 @@ class LookTest {
         }
         part("beam") { beam() }
         part("edit") { edit() }
+        part("gizmo") { foot(whole = true) }
+        part("foot") { foot(whole = false) }
         part("pair") { look("59-rear", 205.0, 14.0, 0.7); pair() }
         part("photo") { photo() }
         part("plot") { plot() }
@@ -420,6 +423,63 @@ class LookTest {
         compose.waitUntil(SLOW_MS) { !session.working && preview.scene !== stands }
         settle(4)
         evidence.capture("98-beam-longer")
+        compose.runOnIdle { session.reset() }
+        compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
+        compose.runOnIdle { preview.endHouseEdit() }
+    }
+
+    /**
+     * 1441: the gizmo whole, its tiles, and the flat side under the finger: the foot of the frame beside a balcony drawn in
+     * aslant is touched from below and pulled down to the balcony's underside.
+     */
+    private fun foot(whole: Boolean) {
+        compose.runOnIdle { preview.editFlat = false; preview.beginHouseEdit() }
+        compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
+        val session: EditSession = preview.houseEdit!!.session
+        fun take(id: String) {
+            compose.runOnIdle { session.choose(id) }
+            compose.waitUntil(SLOW_MS) { session.sheet?.target == id }
+        }
+        fun done(what: () -> Unit) {
+            val stands = preview.scene
+            compose.runOnIdle { what() }
+            compose.waitUntil(SLOW_MS) { !session.working && preview.scene !== stands }
+            settle(6)
+        }
+        if (whole) look("70-before", 30.0, 20.0, 0.55)
+        if (whole) take(preview.scene!!.objects.first { it.id.endsWith(":beam") }.id)
+        if (whole) for ((t, name) in listOf(EditTab.MOVE to "70-beam-move", EditTab.SIZE to "71-beam-size")) {
+            compose.runOnIdle { session.open(t) }
+            settle(6)
+            evidence.capture(name)
+        }
+        val frame = preview.scene!!.objects.first { it.id.endsWith("gable-frame-min-z") }.id
+        val leg = "leg:end:$frame"
+        take(leg)
+        compose.runOnIdle { session.open(EditTab.SIZE) }
+        if (whole) return evidence.capture("72-leg").let { compose.runOnIdle { preview.endHouseEdit() } }
+        take("balcony-front-1")
+        done { session.set("corner2Along", JsonPrimitive(-0.6)) }
+        look("73-below", 18.0, -4.0, 0.4)
+        // Where the foot's middle is on the screen: the finger goes there.
+        fun foot(): Vec3 = session.sheet!!.handles.first { it.key == "under" }.point
+        take(leg)
+        val spot = foot()
+        var x = 0f; var y = 0f
+        compose.runOnIdle { preview.statisticsProjection(preview.viewportWidthPx, preview.viewportHeightPx).project(spot, {}) { a, b -> x = a; y = b } }
+        compose.runOnIdle {
+            val ray = com.buildplan.preview.camera.TapRay.through(preview.camera, preview.pose, com.buildplan.preview.camera.ContentFrame.of(preview.viewportWidthPx, preview.viewportHeightPx, preview.contentInsets), x.toDouble(), y.toDouble(), preview.viewportWidthPx, preview.viewportHeightPx)
+            session.touch(androidx.compose.ui.geometry.Offset(x, y), listOf(frame), 40f, part = spot, ray = ray)
+        }
+        compose.waitUntil(SLOW_MS) { session.face != null }
+        settle(6)
+        val grip = session.grips.lastOrNull { it.kind == com.buildplan.preview.ui.edit.Grip.Kind.FACE }
+        android.util.Log.i("LookTest", "foot: ${session.sheet?.target} face ${session.face?.point} ${session.face?.normal} by ${grip?.handle?.key} at $x,$y")
+        evidence.capture("73-foot-taken")
+        val down = session.sheet!!.handles.first { it.key == "under" }.axes[0].guides.filter { it.value > 0.05 && it.code == "SLAB_EDGE" }.maxBy { it.value }.value
+        done { session.set("offsetBottom", JsonPrimitive(down)) }
+        android.util.Log.i("LookTest", "foot down by $down: face ${session.face?.point}")
+        evidence.capture("74-foot-down")
         compose.runOnIdle { session.reset() }
         compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
         compose.runOnIdle { preview.endHouseEdit() }

@@ -12,7 +12,7 @@ import { shapeAsked, shapeControls } from './floor-shape.js'
 import { balconyOf, floorOf, freeSides, paired, reachOf, refloor, runsInto, sideControls, solidAt, type Floor } from './floors.js'
 import { railed, withoutRailings, INFILLS, type Infill } from './railings.js'
 import { wallNormal } from './roof-net.js'
-import { add2, at3, boxLines, clamp, drawn, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, refuse, settle, sub2, unit2, type Finish, type Model, type NumberSpec, type Snap } from './roof-kit.js'
+import { DOWN, add2, at3, boxLines, clamp, drawn, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, put, refuse, settle, sub2, unit2, type Finish, type Model, type NumberSpec, type Snap } from './roof-kit.js'
 
 const UP = { x: 0, y: 1, z: 0 }
 const FLOOR_FINISHES: readonly Finish[] = ['DECK_BOARDS', 'PAVING', 'CONCRETE']
@@ -174,7 +174,7 @@ export const BALCONY_EDITOR = editorOf({
       name: b.name ?? null,
       numbers,
       others: [...(free.length > 0 ? [{ key: 'railing', group: 'SHAPE' as const, type: 'CHOICE' as const, value: infillOf(m, id), options: [...INFILLS] }] : []), ...shape.others, ...lookParams(m, b.materialId, BALCONY_FINISHES)],
-      handles: [...handles, ...shape.handles, { key: 'top', shape: 'TOP', at: at3(c, f.top), axes: [{ param: 'elevation', axis: UP }] }],
+      handles: [...handles, ...shape.handles, { key: 'top', shape: 'TOP', at: at3(c, f.top), axes: [{ param: 'elevation', axis: UP }] }, { key: 'under', shape: 'SIDE', at: at3(c, f.top - b.thickness), axes: [{ param: 'thickness', axis: DOWN, lines: { edges: [at3(c, f.top - b.thickness)] } }] }],
       actions: ['REMOVE'],
       skip: m.railings.filter((r) => r.hostId === id).map((r) => r.id),
       levelId: b.levelId,

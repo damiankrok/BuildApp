@@ -3,7 +3,7 @@ import type { CanonicalBuildingModel, Level } from '@buildapp/model'
 import { checked, lowestTop, reach, wallTops } from './check.js'
 import type { EditResult, KindEditor } from './editor.js'
 import { tidy } from './plan.js'
-import type { EditParam } from './protocol.js'
+import type { EditParam, Vec3 } from './protocol.js'
 import { boxOf, dormerWalls, ENVELOPE_TAG, lengthOf, refusal } from './wall-push.js'
 
 const STEP_M = 0.05
@@ -118,6 +118,14 @@ function raised(model: CanonicalBuildingModel, level: Level, value: number, by: 
   }
 }
 
+/** The middle of a storey's plan, at its ceiling: there its height is taken hold of. */
+function overPlan(model: CanonicalBuildingModel, level: CanonicalBuildingModel['levels'][number], height: number): Vec3 {
+  const own = model.slabs.filter((s) => s.levelId === level.id).flatMap((s) => s.polygon)
+  const on = own.length > 0 ? own : model.walls.filter((w) => w.levelId === level.id).flatMap((w) => [w.start, w.end])
+  const middle = (k: 'x' | 'z'): number => (on.length === 0 ? 0 : tidy((Math.min(...on.map((p) => p[k])) + Math.max(...on.map((p) => p[k]))) / 2))
+  return { x: middle('x'), y: tidy(level.elevation + height), z: middle('z') }
+}
+
 export const LEVELS: KindEditor = {
   takes: (model, id) => model.levels.some((l) => l.id === id),
   sheet(model, id) {
@@ -125,7 +133,7 @@ export const LEVELS: KindEditor = {
     const h = levelHeight(model, id)
     if (!level || !h) return null
     const param: EditParam = { key: 'height', group: 'SIZE', type: 'LENGTH', value: h.value, min: h.min, max: h.max, step: 0.01 }
-    return { target: id, kind: 'LEVEL', name: level.name ?? null, params: [param], handles: [], actions: [], additions: [] }
+    return { target: id, kind: 'LEVEL', name: level.name ?? null, params: [param], handles: [{ key: 'top', shape: 'TOP', at: overPlan(model, level, h.value), axes: [{ param: 'height', axis: { x: 0, y: 1, z: 0 }, perMetre: 1, min: h.min, max: h.max, step: 0.01 }] }], actions: [], additions: [] }
   },
   set(model, id, values) {
     if (typeof values.height !== 'number') return refusal('OUT_OF_RANGE', id)

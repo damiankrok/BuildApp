@@ -70,12 +70,12 @@ class HouseEditGizmoTest {
         assertEquals(setOf(GizmoMode.MOVE, GizmoMode.SIZE), Gizmo.modes(pane, true))
         val moves = Gizmo.grips(wall, true, GizmoMode.MOVE)
         assertTrue("a wall goes to and fro, and its middle is part of the arrow", moves[0].lone && moves[0].handle.key == "push")
-        // OWNER (1435): "ruch wszystkiego w każdą stronę" – up it goes by its one free edge; along it has two, and those are its size.
-        assertEquals(listOf("push" to true, "top" to false), moves.map { it.handle.key to it.lone })
-        assertEquals(listOf("start", "end", "top"), Gizmo.grips(wall, true, GizmoMode.SIZE).map { it.handle.key })
-        assertEquals(listOf(Grip.Kind.FREE, Grip.Kind.ARROW, Grip.Kind.ARROW), Gizmo.grips(pane, true, GizmoMode.MOVE).map { it.kind })
-        assertEquals("the whole roof is lifted by one arrow, whichever eave says it", listOf("a:eaveHeight"), Gizmo.grips(roof, true, GizmoMode.MOVE).map { it.handle.key })
-        assertEquals("steeper is the ridge's own arm", listOf("a:edgeA", "b:edgeB", "ridge"), Gizmo.grips(roof, true, GizmoMode.SIZE).map { it.handle.key })
+        // OWNER (1441): "gizmo nie zawsze się całe pokazuje" – where it is fastened it goes by its free ends, both of them.
+        assertEquals(listOf("push" to true, "start" to false, "end" to false, "top" to false), moves.filter { it.kind == Grip.Kind.ARROW }.map { it.handle.key to it.lone })
+        assertEquals(listOf("start", "end", "top"), Gizmo.grips(wall, true, GizmoMode.SIZE).filter { it.kind == Grip.Kind.SIZE }.map { it.handle.key })
+        assertEquals(listOf(Grip.Kind.FREE, Grip.Kind.ARROW, Grip.Kind.ARROW, Grip.Kind.TILE, Grip.Kind.GHOST), Gizmo.grips(pane, true, GizmoMode.MOVE).map { it.kind })
+        assertEquals("the whole roof is lifted by one arrow, whichever eave says it", listOf("a:eaveHeight", "a:edgeA", "b:edgeB"), Gizmo.grips(roof, true, GizmoMode.MOVE).filter { it.kind == Grip.Kind.ARROW }.map { it.handle.key })
+        assertEquals("steeper is the ridge's own arm", listOf("a:edgeA", "b:edgeB", "ridge"), Gizmo.grips(roof, true, GizmoMode.SIZE).filter { it.kind == Grip.Kind.SIZE }.map { it.handle.key })
     }
 
     @Test fun everyCornerAndEveryEdgeOfAWindowIsTakenByItself() {
@@ -103,9 +103,10 @@ class HouseEditGizmoTest {
             for (sheet in listOf(wall, pane, roof)) for (mode in Gizmo.modes(sheet, true)) {
                 val s = stage(sheet, mode, p)
                 val c = Gizmo.middle(sheet, true)!!
-                if (see.at(c)?.let(window.deflate(160f)::contains) != true) continue
+                if (see.at(c)?.let(window.deflate(265f)::contains) != true) continue
                 assertEquals("it stays in the middle", 0.0, (s.centre - c).length, 1e-6)
                 for (a in s.arms) {
+                    if (a.grip.kind == Grip.Kind.TILE) continue
                     assertTrue(a.seen)
                     if (a.grip.kind == Grip.Kind.CORNER) { assertEquals("where the corner is", 0.0, (a.tip - a.grip.own!!).length, 1e-6); continue }
                     if (a.grip.kind == Grip.Kind.FREE || a.grip.kind == Grip.Kind.RING) continue
@@ -120,7 +121,9 @@ class HouseEditGizmoTest {
     @Test fun aGizmoOutOfThePictureComesToItsEdge() {
         val far = EditSheet("f", "WINDOW", handles = listOf(EditHandle("move", "MOVE", at(6.0), listOf(axis("offset", 1.0, 0.0, 0.0), axis("sill", 0.0, 1.0, 0.0)))))
         val s = stage(far, GizmoMode.MOVE, pose(0.0, 20.0, 9.0))
-        assertTrue(s.arms.all { it.seen })
+        assertTrue(s.arms.all { it.seen || it.grip.kind == Grip.Kind.TILE })
+        // OWNER (1441): the whole of it, not its middle only.
+        for (a in s.arms.filter { it.seen }) assertTrue("${a.grip.handle.key} ${a.tipAt}", window.inflate(12 * dp).contains(a.tipAt))
         assertTrue("${s.arms[0].tipAt}", window.contains(s.arms[0].tipAt))
     }
 
@@ -133,6 +136,89 @@ class HouseEditGizmoTest {
         // Face on the only way of a wall points at the eye: its middle still takes it.
         val face = stage(wall, GizmoMode.MOVE, pose(0.0, 1.0))
         assertEquals("push", face.under(face.placeOf("push")!!, 27 * dp))
+    }
+
+    /** OWNER (1441): "gizmo jak w blenderze lub ue5, tak można np. złapać dwie strony naraz". */
+    @Test fun aTileBetweenTwoArmsGoesAlongBothAtOnce() {
+        for (yaw in listOf(20.0, 60.0, 160.0, 235.0)) for ((sheet, mode) in listOf(pane to GizmoMode.MOVE, wall to GizmoMode.SIZE, roof to GizmoMode.SIZE)) {
+            val p = pose(yaw, 28.0)
+            val see = sight(lens(p))
+            val s = HandleStage().also { it.lay(Gizmo.grips(sheet, true, mode), Gizmo.middle(sheet, true), lens(p), window, null, Vec3.ZERO, dp, camera.eye(p)) }
+            val tiles = s.arms.filter { it.grip.kind == Grip.Kind.TILE && it.seen }
+            assertTrue("$yaw ${sheet.kind}", tiles.isNotEmpty())
+            assertEquals("one between two lines", tiles.size, tiles.map { a -> a.grip.both!!.let { setOf(it.first.tint, it.second.tint) } }.distinct().size)
+            for (a in tiles) {
+                val key = a.grip.handle.key
+                assertEquals(key, s.under(a.tipAt, 27 * dp))
+                val of = Gizmo.handle(sheet, key)!!
+                assertEquals(a.grip.handle.axes, of.axes)
+                val held = HandleHold(of, { 1.0 }, { false }, { 0.0 }, see, camera.eye(p), dp, s.hold(key, a.tipAt)!!.first)
+                assertEquals(2, held.ways.size)
+                // Under the finger wherever it goes: 40 cm one way and 30 the other.
+                val to = held.from + held.ways[0].way * 0.4 + held.ways[1].way * 0.3
+                held.move(see.at(to)!! - a.tipAt, magnet = false)
+                assertEquals("$yaw $key", 0.4, held.places[0].drawn, 0.03)
+                assertEquals("$yaw $key", 0.3, held.places[1].drawn, 0.03)
+                assertEquals(held.ways.map { it.param }.toSet(), held.values().keys)
+            }
+        }
+    }
+
+    @Test fun allThreeWaysAreAlwaysSeenAndOneThatCannotBeGoneIsNotTaken() {
+        for (sheet in listOf(wall, pane, roof)) for (mode in listOf(GizmoMode.MOVE, GizmoMode.SIZE)) {
+            val grips = Gizmo.grips(sheet, true, mode).filter { it.way.length > 0.5 }
+            for (w in listOf(Vec3(1.0, 0.0, 0.0), Vec3.UP, Vec3(0.0, 0.0, 1.0))) assertTrue("${sheet.kind} $mode $w", grips.any { abs(it.way dot w) > 0.9 })
+        }
+        val s = stage(pane, GizmoMode.MOVE, pose(40.0, 30.0))
+        val stub = s.arms.single { it.grip.kind == Grip.Kind.GHOST }
+        assertTrue(stub.seen)
+        assertTrue(s.under(stub.tipAt, 27 * dp)?.startsWith("ghost") != true)
+    }
+
+    private fun solid(vararg corners: List<Vec3>): com.buildplan.preview.scene.SceneObject {
+        val p = corners.toList().flatten().flatMap { listOf(it.x.toFloat(), it.y.toFloat(), it.z.toFloat()) }.toFloatArray()
+        return com.buildplan.preview.scene.SceneObject("o", "wallPanel", null, p, FloatArray(p.size / 3 * 4), emptyList(), com.buildplan.preview.math.Bounds(Vec3(0.0, 0.0, 0.0), Vec3(6.0, 5.0, 1.0)), p.size / 9, null)
+    }
+
+    /** OWNER (1441): "aby można było wybrać i edytować każdą powierzchnię płaską, nawet nowo powstałą". */
+    @Test fun theFlatSideUnderTheFingerIsFoundWholeAndFoundAgainAfterAChange() {
+        fun v(x: Double, z: Double, y: Double) = Vec3(x, y, z)
+        // Seen from below: a strip in three pieces that do not share their corners, a step beside it, and a side.
+        fun foot(y: Double) = arrayOf(
+            listOf(v(0.0, 0.0, y), v(2.0, 0.0, y), v(2.0, 1.0, y)), listOf(v(0.0, 0.0, y), v(2.0, 1.0, y), v(0.0, 1.0, y)),
+            listOf(v(2.0, 0.2, y), v(3.0, 0.2, y), v(2.0, 0.8, y)),
+            listOf(v(5.0, 0.0, y), v(6.0, 0.0, y), v(6.0, 1.0, y)),
+            listOf(v(0.0, 0.0, y + 3), v(2.0, 0.0, y + 3), v(2.0, 1.0, y + 3)),
+            listOf(v(0.0, 0.0, y), v(0.0, 0.0, y + 3), v(2.0, 0.0, y)),
+        )
+        val ray = com.buildplan.preview.camera.TapRay.Ray(Vec3(1.0, -5.0, 0.5), Vec3(0.0, 1.0, 0.0))
+        val f = com.buildplan.preview.ui.edit.FlatFace.under("o", solid(*foot(3.0)), ray)!!
+        assertEquals("out of the thing, towards the eye", -1.0, f.normal.y, 1e-6)
+        assertEquals("the three that hold together", 3, f.pieces.size)
+        assertEquals(0.0, (f.point - Vec3(1.0, 3.0, 0.5)).length, 1e-6)
+        // Round it once, without the lines inside: the strip's four sides and the two free ones of the triangle, the strip's side cut by it.
+        val long = f.border.chunked(2).sumOf { (a, b) -> (b - a).length }
+        assertEquals(2 + 1 + 2 + 0.4 + 1.0 + kotlin.math.hypot(1.0, 0.6), long, 0.02)
+        val next = f.again(solid(*foot(2.26)), Vec3(0.0, -0.74, 0.0))!!
+        assertEquals(2.26, next.point.y, 1e-6)
+        assertEquals(3, next.pieces.size)
+        assertEquals("found without being told how far it went too", 2.26, f.again(solid(*foot(2.26)))!!.point.y, 1e-6)
+        assertNull("beside it there is nothing", com.buildplan.preview.ui.edit.FlatFace.under("o", solid(*foot(3.0)), com.buildplan.preview.camera.TapRay.Ray(Vec3(9.0, -5.0, 0.5), Vec3(0.0, 1.0, 0.0))))
+    }
+
+    @Test fun aFlatSideIsPulledByWhatStandsInItOrCarriesTheThing() {
+        fun face(at: BundleVec3, n: Vec3) = com.buildplan.preview.ui.edit.FlatFace("w", ModelFrame.point(at), n, emptyList(), emptyList())
+        fun key(at: BundleVec3, n: Vec3) = Gizmo.facing(wall, true, face(at, n))?.handle?.key
+        assertEquals("face|top", key(at(dx = 1.0, dy = 1.3), Vec3.UP))
+        assertEquals("face|end", key(at(2.0, 0.5), Vec3(1.0, 0.0, 0.0)))
+        assertEquals("face|push", key(at(1.0, 0.5), Vec3(0.0, 0.0, 1.0)))
+        assertNull("its foot stands on the floor", key(at(dy = -1.3), Vec3.UP * -1.0))
+        assertEquals(wall.handles.first { it.key == "top" }.axes, Gizmo.handle(wall, "face|top")!!.axes)
+        // Taken where the finger was, not in the middle.
+        val p = pose(30.0, 35.0)
+        val g = Gizmo.facing(wall, true, face(at(dx = 1.0, dy = 1.3), Vec3.UP))!!
+        val s = HandleStage().also { it.lay(Gizmo.grips(wall, true, GizmoMode.MOVE) + g, Gizmo.middle(wall, true), lens(p), window, null, Vec3.ZERO, dp, camera.eye(p)) }
+        assertEquals("face|top", s.under(sight(lens(p)).at(g.own!!)!!, 27 * dp))
     }
 
     @Test fun aWallTurnsWithTheFingerRoundTheRing() {
@@ -168,6 +254,17 @@ class HouseEditGizmoTest {
             held.move(Offset(0f, 60f))
             assertTrue(held.values().getValue("pitch") < 30)
         }
+    }
+
+    @Test fun aWayHasItsColourOnEveryThing() {
+        fun tints(s: EditSheet) = Gizmo.grips(s, true, GizmoMode.SIZE).filter { it.kind == Grip.Kind.SIZE }.associate { it.handle.key to it.tint }
+        val sides = EditSheet("leg", "FRAME_LEG", handles = listOf(
+            EditHandle("front", "SIDE", at(dz = -0.5), listOf(axis("depth", 0.0, 0.0, -1.0))),
+            EditHandle("inner", "SIDE", at(-0.3), listOf(axis("width", -1.0, 0.0, 0.0))),
+        ))
+        // whichever the engine names first: a beam's length and a leg's width go the same way and look the same
+        assertEquals(mapOf("front" to Grip.Tint.ACROSS, "inner" to Grip.Tint.ALONG), tints(sides))
+        assertEquals(tints(sides), tints(sides.copy(handles = sides.handles.reversed())))
     }
 
     @Test fun aSideIsPulledFromTheMiddleByAsMuchAsTheFingerGoes() {

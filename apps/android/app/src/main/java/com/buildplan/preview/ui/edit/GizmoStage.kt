@@ -31,6 +31,9 @@ internal class HandleStage {
         var out = Offset.Zero
         /** Long enough on the screen to be aimed at. */
         var clear = false
+        /** A tile's corners in the house and on the screen; nothing for the others. */
+        val corners = Array(4) { Vec3.ZERO }
+        val cornersAt = Array(4) { Offset.Zero }
     }
 
     private var grips: List<Grip> = emptyList()
@@ -42,6 +45,8 @@ internal class HandleStage {
     var scale = 1.0
         private set
     private var dp = 1f
+    /** Of the tiles between the same two lines the one that is shown: it stays until another is turned well more to the eye. */
+    private val shown = HashMap<Set<Grip.Tint>, Arm>()
 
     /** The ring's points in the house and on the screen; empty when there is none. */
     var ring: List<Vec3> = emptyList()
@@ -61,15 +66,19 @@ internal class HandleStage {
         for (a in arms) {
             if (!a.seen) continue
             val d = when (a.grip.kind) {
-                Grip.Kind.FREE -> apart(p, a.tipAt).let { if (it <= BALL * dp) return a.grip.handle.key else it }
+                Grip.Kind.GHOST -> continue
+                // What is under the finger is meant before what is beside it: a ball, then a tile, then an arm.
+                Grip.Kind.FREE -> apart(p, a.tipAt).let { if (it <= BALL * dp) it - BALLS else it }
+                Grip.Kind.FACE -> apart(p, a.footAt).let { if (it <= BALL * dp) it - BALLS else if (a.clear) minOf(it, beside(p, a.footAt, a.tipAt)) else it }
+                Grip.Kind.TILE -> if (within(p, a.cornersAt)) -TILES else apart(p, a.tipAt)
                 Grip.Kind.RING -> onRing(p)
                 // A corner under the finger is meant before the arm beside it.
                 Grip.Kind.CORNER -> apart(p, a.tipAt).let { if (it <= BALL * dp) it * 0.3f else it }
                 else -> {
                     // A thing's one way has its ball in the middle, whichever way it points: straight at the eye too.
                     val ball = if (a.grip.lone) apart(p, (a.footAt + a.tipAt) / 2f) else Float.MAX_VALUE
-                    if (ball <= BALL * dp) return a.grip.handle.key
-                    if (!a.clear && arms.size > 1) ball else beside(p, a.footAt, a.tipAt)
+                    if (ball <= BALL * dp) ball - BALLS
+                    else if (!a.clear && arms.size > 1) ball else beside(p, a.footAt, a.tipAt)
                 }
             }
             if (d < least) { least = d; best = a }
@@ -103,8 +112,8 @@ internal class HandleStage {
      * Lay the gizmo about [middle]. [pull]: the hold whose handle the finger has, or one on its way back; [shift]: how far
      * it stands from where it was taken.
      */
-    fun lay(next: List<Grip>, middle: Vec3?, projection: SceneProjection, window: Rect, pull: HandleHold?, shift: Vec3, dp: Float) {
-        if (next !== grips) { grips = next; arms = next.map(::Arm) }
+    fun lay(next: List<Grip>, middle: Vec3?, projection: SceneProjection, window: Rect, pull: HandleHold?, shift: Vec3, dp: Float, eye: Vec3? = null) {
+        if (next !== grips) { grips = next; arms = next.map(::Arm); shown.clear() }
         this.dp = dp
         ring = emptyList()
         ringAt.clear()
@@ -112,23 +121,28 @@ internal class HandleStage {
         if (middle == null || next.isEmpty()) return
         val see = Sight { v -> projection.project<Offset?>(v, { null }) { x, y -> Offset(x, y) } }
         val held = pull?.let { arm(it.handle.key) }
-        centre = inside(middle, see, window.deflate(min(ARM * 0.6f * dp, min(window.width, window.height) / 4))) ?: return
+        centre = inside(middle, see, window.deflate(min(ARM * 1.04f * dp, min(window.width, window.height) / 2.6f))) ?: return
         scale = AxisSight.scale(see, centre)
         // What is carried takes its gizmo along; an edge that is pulled takes only its arm.
-        if (held != null && held.grip.kind != Grip.Kind.SIZE && held.grip.kind != Grip.Kind.RING && held.grip.kind != Grip.Kind.CORNER) centre += shift
+        val carrying = held != null && (held.grip.both?.first ?: held.grip).kind.let { it == Grip.Kind.FREE || it == Grip.Kind.ARROW }
+        if (carrying) centre += shift
         val unit = dp / scale
         for (a in arms) {
             val g = a.grip
-            val long = if (g.own != null) SHORT else ARM
+            if (g.kind == Grip.Kind.TILE) continue
+            val long = if (g.own != null) SHORT else if (g.kind == Grip.Kind.GHOST) STUB else ARM
             val base = g.own ?: centre
             a.tip = when (g.kind) { Grip.Kind.FREE -> centre; Grip.Kind.RING -> centre; Grip.Kind.CORNER -> base; else -> base + g.way * (long * unit) }
             a.foot = when {
                 g.kind == Grip.Kind.FREE || g.kind == Grip.Kind.RING -> centre
-                g.kind == Grip.Kind.CORNER -> base
+                g.kind == Grip.Kind.CORNER || g.kind == Grip.Kind.FACE -> base
                 g.lone -> base - g.way * (long * unit)
                 else -> base + g.way * ((if (g.own != null) 3f else INNER) * unit)
             }
             if (a === held && (g.kind == Grip.Kind.SIZE || g.kind == Grip.Kind.CORNER)) a.tip += shift
+            if (a === held && g.kind == Grip.Kind.FACE) { a.foot += shift; a.tip += shift }
+            // Under a tile both its arms go, each by its own share.
+            if (!carrying && held?.grip?.both?.let { it.first === g || it.second === g } == true) a.tip += g.way * (shift dot g.way)
             val foot = see.at(a.foot) ?: continue
             val tip = see.at(a.tip) ?: continue
             a.seen = true
@@ -144,6 +158,33 @@ internal class HandleStage {
                 a.tipAt = ringAt[0] ?: tip
                 a.out = (a.tipAt - tip).let { o -> o.getDistance().let { if (it < 0.5f) Offset.Zero else o / it } }
             }
+        }
+        tiles(see, held, if (carrying) Vec3.ZERO else shift, unit, eye)
+    }
+
+    /** The tiles between the arms: of those between the same two lines only the one that is turned to the eye. */
+    private fun tiles(see: Sight, held: Arm?, shift: Vec3, unit: Double, eye: Vec3?) {
+        val to = eye?.let { (it - centre).normalized() }
+        for ((lines, all) in arms.filter { it.grip.kind == Grip.Kind.TILE }.groupBy { a -> a.grip.both!!.let { setOf(it.first.tint, it.second.tint) } }) {
+            fun turned(a: Arm) = a.grip.both!!.let { (p, q) -> if (to == null) 0.0 else (p.way dot to) + (q.way dot to) } + if (shown[lines] === a) 0.15 else 0.0
+            val a = held?.takeIf { it in all } ?: all.maxByOrNull(::turned) ?: continue
+            shown[lines] = a
+            val (p, q) = a.grip.both!!
+            val by = if (a === held) shift else Vec3.ZERO
+            for ((k, s) in TILE.withIndex()) {
+                a.corners[k] = centre + p.way * (s.first * unit) + q.way * (s.second * unit) + by
+                a.cornersAt[k] = see.at(a.corners[k]) ?: Offset.Unspecified
+            }
+            if (a.cornersAt.any { it == Offset.Unspecified }) continue
+            a.foot = centre
+            a.tip = (a.corners[0] + a.corners[2]) * 0.5
+            a.tipAt = see.at(a.tip) ?: continue
+            a.footAt = a.tipAt
+            // Seen from its edge it is a line no finger could aim at; while it is held it stays.
+            val u = a.cornersAt[1] - a.cornersAt[0]
+            val v = a.cornersAt[3] - a.cornersAt[0]
+            a.clear = abs(u.x * v.y - u.y * v.x) > LEAST_TILE * (TILE_OUT - TILE_IN) * (TILE_OUT - TILE_IN) * dp * dp
+            a.seen = a.clear || a === held
         }
     }
 
@@ -183,6 +224,22 @@ internal class HandleStage {
         const val ROUND = 60
         /** How high the two sides of a slope's ring go, of its radius. */
         const val SIDES = 0.72
+
+        /** A way that cannot be gone. */
+        const val STUB = 46f
+        /** A tile, from the middle along either of its arms. */
+        const val TILE_IN = 27.0
+        const val TILE_OUT = 51.0
+        private val TILE = listOf(TILE_IN to TILE_IN, TILE_OUT to TILE_IN, TILE_OUT to TILE_OUT, TILE_IN to TILE_OUT)
+        private const val LEAST_TILE = 0.24
+        private const val BALLS = 1e6f
+        private const val TILES = 1e5f
+
+        private fun within(p: Offset, c: Array<Offset>): Boolean {
+            var left = 0
+            for (i in c.indices) { val a = c[i]; val b = c[(i + 1) % c.size]; if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0) left++ }
+            return left == 0 || left == c.size
+        }
 
         /** From [p] to the line between [a] and [b]. */
         fun beside(p: Offset, a: Offset, b: Offset): Float {

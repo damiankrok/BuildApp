@@ -37,7 +37,7 @@ import { covers, dropRoofOpenings, hostFor, meetsRoof, putRoofOpening, recutChim
 import { planesFromRoof } from './roof-planes.js'
 import { rework, settleRoofs, type Reworked } from './roof-rework.js'
 import { dormerPlanes, edgesAt, isRidge, liftPlane, netOf, roofGroupOf, samePlane, solveNet, turnPlane, wallNormal, wallsUnder, type Net, type NetEdge } from './roof-net.js'
-import { add2, at3, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, rad, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec, type Snap } from './roof-kit.js'
+import { DOWN, add2, at3, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, rad, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec, type Snap } from './roof-kit.js'
 
 export const ROOF_FINISHES: readonly Finish[] = ['TILE_FLAT', 'TILE_PROFILED', 'STANDING_SEAM', 'METAL', 'MEMBRANE']
 /** What a flat roof is covered with: no tile lies on one. What it wears already stays among them. */
@@ -655,6 +655,15 @@ export const PITCHED_ROOF_EDITOR = editorOf({
       handles.push({ key: `slope-${s.key}`, shape: 'SIDE', frame: 'LOCAL', at: at3(c, roofPlaneTopAt(p, c.x, c.z)), axes: [{ param: 'eaveHeight', axis: { x: e.out.x * tan * cos, y: cos, z: e.out.z * tan * cos }, perMetre: 1 / cos }] })
       handles.push({ key: `eave-${s.key}`, shape: 'SIDE', frame: 'LOCAL', at: at3(mid, roofPlaneTopAt(p, mid.x, mid.z)), axes: [{ param: s.key, axis: { x: e.out.x * cos, y: -tan * cos, z: e.out.z * cos }, perMetre: cos / k }] })
     }
+    // the covering taken hold of square to it: on the walls it stays where it is, and grows upwards
+    const over = net.planes.find((p) => p.thickness > 0.1) ?? net.planes[0]
+    if (over) {
+      const tan = roofPlaneSlope(over)
+      const c = over.boundary.reduce((q, v) => ({ x: q.x + v.x / over.boundary.length, z: q.z + v.z / over.boundary.length }), { x: 0, z: 0 })
+      const e = sides.flatMap((s) => s.edges).find((x) => x.kind === 'EAVE' && net.planes[x.p] === over)
+      const cos = 1 / Math.hypot(1, tan)
+      handles.push({ key: 'thick', shape: 'SIDE', at: at3(c, roofPlaneTopAt(over, c.x, c.z)), axes: [{ param: 'thickness', axis: e ? { x: e.out.x * tan * cos, y: cos, z: e.out.z * tan * cos } : UP }] })
+    }
     if (n.ridge) {
       const mid = add2(n.ridge.a, sub2(n.ridge.b, n.ridge.a), 0.5)
       handles.push({ key: 'ridge', shape: 'TOP', at: at3(mid, n.ridge.y), axes: [{ param: 'ridgeHeight', axis: UP, lines: { edges: [at3(mid, n.ridge.y)] } }, ...(n.ridgeOffset ? [{ param: 'ridgeOffset', axis: at3(n.ridgeOffset.towards, 0) }] : [])] })
@@ -796,7 +805,7 @@ export const FLAT_ROOF_EDITOR = editorOf({
         { key: 'thickness', group: 'SIZE', type: 'LENGTH', value: r.thickness, lo: Math.min(r.thickness, 0.12), hi: Math.max(r.thickness, 0.6), step: 0.01 },
       ],
       others: lookParams(m, r.materialId, flatFinishes(m, r.materialId)),
-      handles: [...sides.map((s): HandleSpec => ({ key: s.key, shape: 'SIDE', at: at3(s.mid, y), axes: [{ param: s.key, axis: at3(s.out, 0), lines: { edges: [at3(s.mid, y)] } }] })), { key: 'top', shape: 'TOP', at: { x: (f.minX + f.maxX) / 2, y, z: (f.minZ + f.maxZ) / 2 }, axes: [{ param: 'eaveHeight', axis: UP, lines: { edges: [{ x: (f.minX + f.maxX) / 2, y, z: (f.minZ + f.maxZ) / 2 }] } }] }],
+      handles: [...sides.map((s): HandleSpec => ({ key: s.key, shape: 'SIDE', at: at3(s.mid, y), axes: [{ param: s.key, axis: at3(s.out, 0), lines: { edges: [at3(s.mid, y)] } }] })), { key: 'under', shape: 'SIDE', at: { x: (f.minX + f.maxX) / 2, y: y - r.thickness, z: (f.minZ + f.maxZ) / 2 }, axes: [{ param: 'thickness', axis: DOWN }] }, { key: 'top', shape: 'TOP', at: { x: (f.minX + f.maxX) / 2, y, z: (f.minZ + f.maxZ) / 2 }, axes: [{ param: 'eaveHeight', axis: UP, lines: { edges: [{ x: (f.minX + f.maxX) / 2, y, z: (f.minZ + f.maxZ) / 2 }] } }] }],
     }
   },
   apply(m, id, values) {

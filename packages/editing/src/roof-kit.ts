@@ -18,6 +18,7 @@ export type Model = CanonicalBuildingModel
 export type Finish = NonNullable<Material['finishClass']>
 
 /** What a finger's drag snaps to, and how finely a limit is closed in on (metres; degrees for angles). */
+export const DOWN: Vec3 = { x: 0, y: -1, z: 0 }
 export const DRAG_STEP_M = 0.05
 export const LIMIT_QUANTUM = 0.01
 const LIMIT_SAMPLES = 10

@@ -500,6 +500,9 @@ export const WALLS: KindEditor = {
       { key: 'end', shape: 'SIDE', at: on(L, half, middle), axes: [end] },
       ...(limits.height ? [{ key: 'top', shape: 'TOP', at: on(L / 2, visible, middle), axes: [{ param: 'height', axis: up, perMetre: 1, ...high, step: STEP_M, ...levelled }] } as EditHandle] : []),
     ]
+    // thicker: an outside wall on its inside, a partition on both its sides alike
+    const thick = (k: 1 | -1, perMetre: number): EditHandle => ({ key: k > 0 ? 'thick' : 'thickBack', shape: 'SIDE', at: on(L / 2, half, k > 0 ? 0 : -w.thickness), axes: [{ param: 'thickness', axis: axis(line.n, k), perMetre, min: limits.thickness.min, max: limits.thickness.max, step: 0.01 }] })
+    handles.push(...(inside ? [thick(1, 2), thick(-1, 2)] : [thick(-1, 1)]))
     // its head by itself: the foot stays where it stands
     if (leans) {
       const tall = Math.max(0.5, visible)

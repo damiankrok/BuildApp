@@ -169,7 +169,7 @@ export const FACES: KindEditor = {
         { key: 'scope', group: 'LOOK', type: 'CHOICE', value: 'THIS', options: ['THIS', 'HOUSE'] } as EditParam,
       ],
       handles: [
-        ...own.handles.filter((h) => h.key !== 'top').map((h) => (h.shape === 'CORNER' ? h : { ...h, at: { ...h.at, y: h.key === 'push' ? tidy(middle) : h.at.y } })),
+        ...own.handles.filter((h) => h.key !== 'top' && !h.axes.some((a) => a.param === 'thickness')).map((h) => (h.shape === 'CORNER' ? h : { ...h, at: { ...h.at, y: h.key === 'push' ? tidy(middle) : h.at.y } })),
         ...(top ? [{ ...top, axes: top.axes.map((a) => ({ ...a, min: up(a.min), max: up(a.max), ...(a.snaps ? { snaps: a.snaps.map(up) } : {}), ...(a.guides ? { guides: a.guides.map((g) => ({ ...g, value: up(g.value) })) } : {}) })) }] : []),
       ],
       actions: [],

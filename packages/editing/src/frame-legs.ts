@@ -73,6 +73,25 @@ export function withLegs(p: WallPanel, parts: FrameParts, legs: FrameLegs): Wall
   return { ...p, start, end: add2(start, u, r6(L + by + (e?.out ?? 0))), bottom: shifted(bottom), top: shifted(upper) }
 }
 
+/** How thick the band over the legs is half way up its first slope, square to it, with that place and which way is out of it below. */
+export function bandOf(p: WallPanel, side: Side = 'start'): { u: number; y: number; thickness: number; cos: number; down: { u: number; y: number } } {
+  const { top, under, L } = partsOf(p)
+  const u = side === 'start' ? L * 0.25 : L * 0.75
+  const d = 0.05
+  const slope = (heightAt(under, u + d) - heightAt(under, u - d)) / (2 * d)
+  const cos = 1 / Math.hypot(1, slope)
+  const y = heightAt(under, u)
+  return { u, y, thickness: r6((heightAt(top, u) - y) * cos), cos, down: { u: slope * cos, y: -cos } }
+}
+
+/** [p] with its band so thick: its upper line lies under the roof and stays there. */
+export function withBand(p: WallPanel, thickness: number): WallPanel | null {
+  const was = bandOf(p)
+  const parts = partsOf(p)
+  const by = (thickness - was.thickness) / was.cos
+  return withLegs(p, { ...parts, under: parts.under.map((q) => ({ u: q.u, y: q.y - by })) }, parts.legs)
+}
+
 /** [p] with its legs standing upright under the ends of its band. */
 export function uprightFrame(p: WallPanel): WallPanel {
   const parts = partsOf(p)

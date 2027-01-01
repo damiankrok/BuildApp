@@ -30,14 +30,24 @@ internal class GizmoPaint {
     fun DrawScope.gizmo(stage: HandleStage, projection: SceneProjection, eye: Vec3, pull: HandleHold?, shift: Vec3, alpha: Float) {
         val unit = 1.dp.toPx() / stage.scale
         val free = pull != null && stage.arm(pull.handle.key)?.grip?.kind == Grip.Kind.FREE
+        val two = pull?.let { stage.arm(it.handle.key) }?.grip?.both
         // The far arms first.
         for (a in stage.arms.filter { it.seen }.sortedByDescending { (it.tip - eye).length }) {
             val g = a.grip
             val held = pull?.handle?.key == g.handle.key
-            val strong = alpha * if (pull == null || held || free && g.kind == Grip.Kind.ARROW) 1f else 0.25f
+            val strong = alpha * if (pull == null || held || free && g.kind == Grip.Kind.ARROW || two != null && (two.first === g || two.second === g)) 1f else 0.25f
             val colour = if (held) MINT else TINTS.getValue(g.tint)
             when (g.kind) {
                 Grip.Kind.FREE -> ball(a.tipAt, 9.5.dp.toPx(), if (held) MINT else Color.White, strong)
+                Grip.Kind.GHOST -> if (pull == null) rod(projection, eye, a.foot, a.tip, g.way, 1.9 * unit, Color.White, 0.3f * strong)
+                Grip.Kind.TILE -> tile(a, if (held) MINT else colour, strong, held)
+                Grip.Kind.FACE -> {
+                    ball(a.footAt, 8.dp.toPx(), if (held) MINT else Color.White, strong)
+                    if (a.clear) {
+                        rod(projection, eye, a.foot + g.way * (9 * unit), a.tip - g.way * (HEAD * unit), g.way, 2.6 * unit, colour, strong)
+                        cone(projection, eye, a.tip - g.way * (HEAD * unit), g.way, 8.6 * unit, HEAD * unit, colour, strong)
+                    }
+                }
                 Grip.Kind.CORNER -> ball(a.tipAt, (if (held) 11 else 9).dp.toPx(), colour, strong)
                 Grip.Kind.RING -> turning(stage, projection, eye, pull.takeIf { held }, colour, strong, unit)
                 Grip.Kind.SIZE -> {
@@ -55,6 +65,34 @@ internal class GizmoPaint {
                 }
             }
         }
+    }
+
+    /** The square between two arms, in the colour of the way it does not go. */
+    private fun DrawScope.tile(a: HandleStage.Arm, colour: Color, alpha: Float, held: Boolean) {
+        path.rewind()
+        for ((k, p) in a.cornersAt.withIndex()) if (k == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+        path.close()
+        drawPath(path, colour, (if (held) 0.72f else 0.46f) * alpha)
+        drawPath(path, INK, 0.8f * alpha, Stroke(3.2.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(path, colour, alpha, Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
+    }
+
+    /** The flat side under the finger, [shift] from where it stood: filled thinly, its edge a fine line. */
+    fun DrawScope.face(face: FlatFace, projection: SceneProjection, shift: Vec3, alpha: Float) {
+        path.rewind()
+        path.fillType = if (face.pieces.size > 1 && face.pieces[0].size == 3) androidx.compose.ui.graphics.PathFillType.NonZero else androidx.compose.ui.graphics.PathFillType.EvenOdd
+        for (piece in face.pieces) {
+            at.clear()
+            for (p in piece) projection.project(p + shift, {}) { x, y -> at += Offset(x, y) }
+            if (at.size < piece.size) continue
+            for ((k, p) in at.withIndex()) if (k == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+            path.close()
+        }
+        drawPath(path, MINT, 0.2f * alpha)
+        path.rewind()
+        path.fillType = androidx.compose.ui.graphics.PathFillType.NonZero
+        for (i in 0 until face.border.size / 2) projection.project(face.border[i * 2] + shift, {}) { ax, ay -> projection.project(face.border[i * 2 + 1] + shift, {}) { bx, by -> path.moveTo(ax, ay); path.lineTo(bx, by) } }
+        drawPath(path, MINT, 0.9f * alpha, Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
     }
 
     /** Which edge an arm in the middle speaks of: a point on it, and while it is pulled a line to it. */
@@ -167,6 +205,7 @@ internal class GizmoPaint {
         private const val HEAD = 21.0
         private val TINTS = mapOf(
             Grip.Tint.ALONG to Color(0xffff7a66), Grip.Tint.ACROSS to Color(0xff8fe07f), Grip.Tint.UP to Color(0xff6fb2ff), Grip.Tint.TURN to Color(0xffffc65c),
+            Grip.Tint.FACE to MINT,
         )
         private const val SIDES = 14
         private const val ROD_SIDES = 8
