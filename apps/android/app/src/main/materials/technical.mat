@@ -309,9 +309,9 @@ fragment {
     }
 
     float hash1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-    float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    float hash2(highp vec2 p) { return knotHash(p); }
     // soft value noise in [0, 1] over a 1 m lattice (highp: world coordinates times the lattice index)
-    float hash3(highp vec3 i) { return fract(sin(dot(i, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+    float hash3(highp vec3 i) { return knotHash(i); }
     float vnoise(highp vec3 x) {
         highp vec3 i = floor(x);
         vec3 f = fract(x);

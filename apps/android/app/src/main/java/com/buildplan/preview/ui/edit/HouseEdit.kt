@@ -28,7 +28,7 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
     /** What is taken off with the roof cannot be seen from above. */
     private val lifted: Boolean = target != null && first != null && model.scene?.let { EditPick.objectOf(target) in com.buildplan.preview.ui.StoreyCut.liftedOff(it, first) } == true
     val session = EditSession(editor, scope, source = { model.sourcePage }, hostsOf = { id -> model.scene?.let { EditPick.hosts(id, it) }.orEmpty() },
-        magnet = model.editSnap, onMagnet = { model.editSnap = it }, local = model.editLocal, onLocal = { model.editLocal = it }, flat = model.editFlat && !lifted, onFlat = { model.editFlat = it },
+        magnet = model.editSnap, onMagnet = { model.editSnap = it }, local = model.editLocal, onLocal = { model.editLocal = it }, folded = model.editFolded, onFold = { model.editFolded = it }, flat = model.editFlat && !lifted, onFlat = { model.editFlat = it },
         storey = first, standing = { model.scene }, cutOf = model::cutOf)
     val stage = HandleStage()
 
@@ -47,7 +47,8 @@ internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val
         val shown = model.viewer.visibleObjectIds(scene).mapNotNull { scene.objectById(it) }.filter { it.kind != com.buildplan.preview.presentation.AtticStory.STAIR }
         val ids = EditPick.candidates(at, picked, scene, shown, ray, { boxOf(it, projection) }, near) { o -> EditPick.beside(o, at, near, shown) { ray(it.x, it.y) } }
         val place = session.page as? EditPage.Place
-        if (place != null) {
+        if (session.page == EditPage.Twin) session.pair(ids)
+        else if (place != null) {
             // A wall is drawn from what is seen to what is seen: a wall under the finger, or the floor.
             val spots = if (place.what in EditSession.LONG) listOfNotNull(EditPick.footing(ray, scene, shown)).toMutableList()
                 else ids.mapNotNull { id -> scene.objectById(id)?.let { o -> EditPick.point(o, ray)?.let { EditSpot(id, it) } } }.toMutableList()
@@ -108,10 +109,7 @@ internal fun Modifier.editTouch(model: PreviewViewModel, haptics: HapticFeedback
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (down.isConsumed) return@awaitEachGesture
-            // A number on the house is typed when it is tapped, and carries its handle when it is pulled.
-            val tag = edit.stage.tagAt(down.position, density)
-            val key = if (tag != null) tag.handle else edit.stage.under(down.position, REACH.toPx())
-            if (tag == null && key == null) return@awaitEachGesture
+            val key = edit.stage.under(down.position, REACH.toPx()) ?: return@awaitEachGesture
             down.consume()
             // The camera stands still from here on: a handle under a moving house could not be aimed.
             model.onGestureStart(System.currentTimeMillis())
@@ -125,7 +123,7 @@ internal fun Modifier.editTouch(model: PreviewViewModel, haptics: HapticFeedback
                 event.changes.forEach { it.consume() }
                 if (lost) { session.cancelPull(); break }
                 val now = change!!
-                if (!held && key != null && (now.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                if (!held && (now.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                     val (from, ring) = edit.stage.hold(key, down.position) ?: break
                     val projection = model.statisticsProjection(size.width, size.height)
                     held = session.grab(key, now.position, { p -> projection.project<Offset?>(p, { null }) { x, y -> Offset(x, y) } }, model.outlineEye(), density, from, ring)
@@ -142,11 +140,7 @@ internal fun Modifier.editTouch(model: PreviewViewModel, haptics: HapticFeedback
                     if (held) {
                         session.letGo()
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    } else if (tag == null) onTap(now.position)
-                    else if ((now.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
-                        session.type(tag.param, tag.handle)
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
+                    } else onTap(now.position)
                     break
                 }
             }

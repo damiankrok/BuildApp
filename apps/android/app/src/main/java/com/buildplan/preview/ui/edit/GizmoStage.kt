@@ -53,16 +53,6 @@ internal class HandleStage {
 
     /** Grows when the gizmo has been laid anew with the camera at rest. */
     var rested by mutableIntStateOf(0)
-    /** The numbers as they were last drawn. */
-    val tags = ArrayList<Tag>()
-    /** The camera stands still: the numbers come up on the house. */
-    var still by mutableStateOf(false)
-
-    /** The number under a finger. A handle's own place is the handle's, whatever lies over it. */
-    fun tagAt(p: Offset, dp: Float): Tag? {
-        val tag = TagRule.under(p, tags, 44f * dp) ?: return null
-        return if (tag.box.contains(p) || under(p, 20f * dp) == null) tag else null
-    }
 
     /** The handle a finger at [p] takes: the middle, or else the nearest arm along its whole length. */
     fun under(p: Offset, reach: Float): String? {

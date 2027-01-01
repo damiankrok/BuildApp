@@ -113,12 +113,20 @@ class LookTest {
             for (yaw in listOf(0, 90, 180, 270)) look("23-far-$yaw", yaw.toDouble(), 5.0, 1.35)
         }
         // 1435: the lawn from where its blades once lay in flat patches: low over it, and close.
+        // 1440: a wall from near, in the finished house and while its inside is still bare blocks: no line may stand in it.
+        part("walls") {
+            look("29-wall-done", 20.0, 6.0, 0.45)
+            compose.runOnIdle { progress.previewPaid(BuildEvidence(BuildPhase.JOINERY, facade = FacadeFinish.DONE, lawn = true, fence = true, levelled = true, mower = false)) }
+            compose.waitUntil(SLOW_MS) { preview.viewer.build?.lawn == true }
+            look("29-wall-site", 20.0, 6.0, 0.45)
+        }
         part("lawn") {
             compose.runOnIdle { progress.previewPaid(BuildEvidence(BuildPhase.JOINERY, facade = FacadeFinish.DONE, lawn = true, fence = true, levelled = true, mower = true)) }
             compose.waitUntil(SLOW_MS) { preview.viewer.build?.lawn == true }
             look("25-lawn-low", 20.0, 6.0, 0.45)
             look("26-lawn-close", 55.0, 28.0, 0.3)
             look("27-lawn-above", 20.0, 70.0, 0.6)
+            look("28-lawn-whole", 70.0, 84.0, 1.5)
         }
         compose.runOnIdle { progress.returnToNow() }
         part("stages") {
@@ -155,6 +163,7 @@ class LookTest {
         }
         part("beam") { beam() }
         part("edit") { edit() }
+        part("pair") { look("59-rear", 205.0, 14.0, 0.7); pair() }
         part("photo") { photo() }
         part("plot") { plot() }
         part("materials") { materials() }
@@ -451,6 +460,33 @@ class LookTest {
         compose.runOnIdle { session.lie(true) }
         evidence.drawn(scenario, "edit-07-above")
         compose.runOnIdle { session.lie(false); session.reset() }
+        compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
+        compose.runOnIdle { preview.endHouseEdit() }
+    }
+
+    /** 1440: no number beside an arrow, the glass put down, the two windows of the rear gable as a mirrored pair. */
+    private fun pair() {
+        compose.runOnIdle { preview.editFlat = false; preview.beginHouseEdit() }
+        compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
+        val session: EditSession = preview.houseEdit!!.session
+        val (one, other) = preview.scene!!.objects.filter { it.kind == "window" && "-rear-6-" in it.id }.map { it.id }.distinct().take(2)
+        compose.runOnIdle { session.fold(false); session.choose(one) }
+        compose.waitUntil(SLOW_MS) { session.sheet?.target == one }
+        compose.runOnIdle { session.open(EditTab.SIZE) }
+        settle(6)
+        evidence.capture("60-window")
+        compose.runOnIdle { session.fold(true) }
+        settle(6)
+        evidence.capture("61-down")
+        compose.runOnIdle { session.fold(false); session.twin() }
+        evidence.capture("62-which")
+        compose.runOnIdle { session.pair(listOf(other)) }
+        compose.waitUntil(SLOW_MS) { !session.working && session.sheet?.twin == other }
+        compose.runOnIdle { session.set("width", JsonPrimitive(1.2)) }
+        compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 2 }
+        settle(6)
+        evidence.capture("63-both")
+        compose.runOnIdle { session.reset() }
         compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
         compose.runOnIdle { preview.endHouseEdit() }
     }

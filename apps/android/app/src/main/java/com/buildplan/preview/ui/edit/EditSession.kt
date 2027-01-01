@@ -69,6 +69,9 @@ internal sealed interface EditPage {
     /** A wall that others divide: [part] of it goes, or all of it. */
     data class Part(val target: String, val part: Stretch) : EditPage
 
+    /** The next touch says what the thing in hand is to mirror. */
+    data object Twin : EditPage
+
     /** The shapes a part of the wall in hand can be set off in. */
     data object Shapes : EditPage
 }
@@ -85,6 +88,7 @@ internal sealed interface EditWord {
     data object NothingHere : EditWord
     data class Magnet(val on: Boolean) : EditWord
     data class Frame(val local: Boolean) : EditWord
+    data class Paired(val on: Boolean) : EditWord
 }
 
 /** [word], once: the same words said again are news again. */
@@ -125,6 +129,8 @@ internal class EditSession(
     private val onMagnet: (Boolean) -> Unit = {},
     local: Boolean = true,
     private val onLocal: (Boolean) -> Unit = {},
+    folded: Boolean = false,
+    private val onFold: (Boolean) -> Unit = {},
     flat: Boolean = false,
     private val onFlat: (Boolean) -> Unit = {},
     storey: String? = null,
@@ -168,6 +174,21 @@ internal class EditSession(
     /** The handles go along the thing's own slope; otherwise level and plumb. Remembered. */
     var local by mutableStateOf(local)
         private set
+
+    /** The owner has put the glass down: only its words stay, the house has the rest of the screen. Remembered. */
+    var folded by mutableStateOf(folded)
+        private set
+    /** "Wygląd" is nothing but the glass: chosen, it comes up by itself, and goes down again with the next word. */
+    private var raised by mutableStateOf(false)
+    /** The glass is down now. */
+    val low: Boolean get() = folded && !painting && !(raised && tab == EditTab.LOOK)
+
+    fun fold(on: Boolean) {
+        raised = false
+        if (folded == on) return
+        folded = on
+        onFold(on)
+    }
 
     /** Grows with every move of the finger: read where the pull is drawn. */
     var pulse by mutableIntStateOf(0)
@@ -468,6 +489,9 @@ internal class EditSession(
 
     fun open(tab: EditTab) {
         if (tab !in tabs) return
+        // The word that is chosen already, touched again: what is under it is wanted.
+        if (low && tab == this.tab && tab != EditTab.LOOK) fold(false)
+        raised = tab == EditTab.LOOK
         wanted = tab
         forgetPull()
     }
@@ -827,6 +851,37 @@ internal class EditSession(
 
     fun split() { settleTuning(); said = null; page = EditPage.Place(null) }
     fun duplicate() { val t = chosen ?: return; settleTuning(); run { editor.apply(Edit.duplicate(t)) } }
+    /** What is the thing in hand to mirror? The next touch says; a pair there is already is let go. */
+    fun twin() {
+        val t = chosen ?: return
+        settleTuning()
+        said = null
+        if (sheet?.twin == null) page = EditPage.Twin else run(EditWord.Paired(false)) { editor.apply(Edit.pair(t, null)) }
+    }
+
+    /** One of [ids] is under the finger: the first that is of the same kind mirrors the thing in hand from now on. */
+    fun pair(ids: List<String>) {
+        val target = chosen ?: return home()
+        val order = ids.filter { it != target }.take(MOST_HOSTS + 2)
+        if (order.isEmpty()) return say(EditWord.NothingHere)
+        scope.launch {
+            turn.withLock {
+                working = true
+                var end: EditOutcome = EditOutcome.Failed
+                var refusal: EditOutcome.Refused? = null
+                for (id in order) {
+                    end = editor.apply(Edit.pair(target, id))
+                    val no = (end as? EditOutcome.Refused) ?: break
+                    // Why the right one could not be made its like says more than that a wall is no window.
+                    if (refusal == null || refusal.refusal.code == "NOT_ALIKE") refusal = no
+                }
+                if (end is EditOutcome.Refused && refusal != null) end = refusal
+                if (end is EditOutcome.Done) page = EditPage.Sheet
+                settle(end, null, EditWord.Paired(true))
+            }
+        }
+    }
+
     fun mirror() { val t = chosen ?: return; settleTuning(); run { editor.apply(Edit.mirror(t)) } }
 
     /** Gone at once, with a way back; asked first only when [others] would go too. */

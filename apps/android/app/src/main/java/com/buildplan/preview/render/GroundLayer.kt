@@ -45,6 +45,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
     private val none = texture(1, ByteBuffer.allocateDirect(4).apply { put(0).put(0).put(-1).put((GroundMap.LEVEL * 255).toInt().toByte()); rewind() }, false)
     private var earth: Texture? = null
     private var turf: Texture? = null
+    private var grows: Texture? = null
     private var land: Texture? = null
     private var lie: Texture? = null
     /** Level ground, until a garden says how it lies. */
@@ -84,7 +85,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
 
     init {
         for (m in listOf(near, whole)) m.setDefaultParameter("lie", even, plain)
-        for (m in listOf(lawn, near, edge, whole)) { m.setDefaultParameter("land", none, plain); m.setDefaultParameter("facadeLight", none, plain) }
+        for (m in listOf(lawn, near, edge, whole)) { m.setDefaultParameter("land", none, plain); m.setDefaultParameter("lay", none, plain); m.setDefaultParameter("facadeLight", none, plain) }
         lawn.setDefaultParameter("basin", none, plain)
         lawn.setDefaultParameter("under", 0f, FADE_M, FAR_M)
         lawn.setDefaultParameter("earth", none, plain)
@@ -167,11 +168,13 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         if (lot !== lots) { lots = lot; lot?.light(standing) }
         val soil = earth ?: picture(GroundTextures.earth).also { earth = it }
         val blades = turf ?: picture(GroundTextures.turf).also { turf = it }
+        val growth = grows ?: picture(GroundTextures.lay).also { grows = it; for (i in standing) i.setParameter("lay", it, tiled) }
         painted = listOfNotNull(lawns) + soils
         for (i in painted) {
             lay(i, map)
             i.setParameter("earth", soil, tiled)
             i.setParameter("turf", blades, tiled)
+            i.setParameter("lay", growth, tiled)
         }
         old?.let(engine::destroyTexture)
         off = Float.MAX_VALUE
@@ -400,7 +403,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         tufts?.destroy()
         for (i in standing) engine.destroyMaterialInstance(i)
         for (m in listOf(lawn, near, edge, whole)) engine.destroyMaterial(m)
-        for (t in listOfNotNull(earth, turf, none, even, mown)) engine.destroyTexture(t)
+        for (t in listOfNotNull(earth, turf, grows, none, even, mown)) engine.destroyTexture(t)
     }
 
     private companion object {

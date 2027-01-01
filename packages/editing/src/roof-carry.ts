@@ -215,6 +215,22 @@ export function recutChimney(m: Model, chimneyId: string): Model {
   return putRoofOpening(m, o)
 }
 
+/** The least a stack stands out of the roof beside it. */
+export const LEAST_OUT_M = 0.3
+/** A roof this near a stack is what the stack has to reach over to draw. */
+const DRAWS_OVER_M = 3
+/** The roof at [p], and the highest of it about there. */
+function roofAround(list: Parameters<typeof topOver>[0], p: Vec2): { here: number; round: number } | null {
+  const here = topOver(list, p)
+  if (here === undefined) return null
+  let round = here
+  for (let r = 0.25; r <= DRAWS_OVER_M; r += 0.25) for (let k = 0; k < 16; k++) {
+    const y = topOver(list, { x: p.x + r * Math.cos((k * Math.PI) / 8), z: p.z + r * Math.sin((k * Math.PI) / 8) })
+    if (y !== undefined && y > round) round = y
+  }
+  return { here, round }
+}
+
 /**
  * Rooflights and chimneys after their roofs changed. [slid]: how far each slope went along with its eave, in plan, by the
  * id of the plane (or `roof:LOW` / `roof:HIGH` for the two slopes of a roof stated whole).
@@ -258,11 +274,14 @@ export function carryInserts(before: Model, draft: Model, slid: ReadonlyMap<stri
   }
   for (const c of before.chimneys) {
     const p = rectCentre(c.footprint)
-    const [a, b] = [topOver(was, p), topOver(is, p)]
-    const y1 = elevationOf(before, c.levelId) + c.baseOffset + c.height
-    if (a === undefined || b === undefined || Math.abs(b - a) < 1e-9 || y1 < a) continue
+    const [a, b] = [roofAround(was, p), roofAround(is, p)]
+    const y0 = elevationOf(before, c.levelId) + c.baseOffset
+    const y1 = y0 + c.height
+    if (!a || !b || y1 < a.here || (Math.abs(b.here - a.here) < 1e-9 && Math.abs(b.round - a.round) < 1e-9)) continue
     const now = out.chimneys.find((x) => x.id === c.id)
-    if (now && c.height + b - a > 0.3) out = put(out, 'chimneys', { ...now, height: c.height + (b - a) })
+    // a steeper roof has its ridge higher over the stack, a lower one comes down and the stack with it
+    const height = Math.max(y1 + b.round - a.round, b.here + LEAST_OUT_M) - y0
+    if (now && height > 0.3) out = put(out, 'chimneys', { ...now, height: r6(height) })
   }
   for (const o of before.roofOpenings) if (o.kind === 'PENETRATION' && o.throughId !== undefined && out.roofOpenings.some((x) => x.id === o.id)) out = recutChimney(out, o.throughId)
   // a stack that stood astride a ridge, with no hole a slope could hold, may stand in one slope now

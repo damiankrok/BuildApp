@@ -12,6 +12,11 @@
 
 ## Current summary (read first)
 
+- **Android 1440**. Przy uchwytach nie ma okienek z liczbami, dolny panel zsuwa się do czterech zakładek, a „Przyciągaj” stoi nad
+  nim. Koniec belki docina się do skośnego boku balkonu, płyty lub ściany i przylega całą powierzchnią. Dwa elementy tego samego
+  rodzaju można połączyć w parę symetryczną. Kominy trzymają wysokość ponad dachem. Szum trawy, ziemi, śniegu, kurzu i murów liczy
+  się na liczbach całkowitych, a zieleń bierze zróżnicowanie z wygenerowanej mapy. Zapis zmiany nie przelicza ani nie
+  spisuje od nowa brył, które się nie zmieniły. Raport: `stage-reports/MARCOWKI_ANDROID_1440_SPOKOJNY_EKRAN.md`.
 - **Android 1439**. Pas nad garażem jest osobną belką, którą wydłuża się w lewo po odsunięciu balkonu. Okładziny i ciemne pola
   są częścią powierzchni ściany, a nie płytkami przed nią; czoło belki zniknęło z rogu garażu. Silnik edycji liczy tylko to, co
   się zmieniło, a w czasie edycji obraz idzie najwyżej 60 razy na sekundę.

@@ -289,6 +289,7 @@ internal object EditWords {
         "SPLIT" to R.string.edit_actions_SPLIT,
         "MIRROR" to R.string.edit_actions_MIRROR,
         "PART" to R.string.edit_actions_PART,
+        "PAIR" to R.string.edit_actions_PAIR,
     )
 
     val refusals: Map<String, Int> = mapOf(
@@ -303,6 +304,7 @@ internal object EditWords {
         "ROOF_WOULD_BREAK" to R.string.edit_refusals_ROOF_WOULD_BREAK,
         "HOLDS_OTHERS" to R.string.edit_refusals_HOLDS_OTHERS,
         "UNSUPPORTED_SHAPE" to R.string.edit_refusals_UNSUPPORTED_SHAPE,
+        "NOT_ALIKE" to R.string.edit_refusals_NOT_ALIKE,
         "INVALID_MODEL" to R.string.edit_refusals_INVALID_MODEL,
         "NOTHING_CHANGED" to R.string.edit_refusals_NOTHING_CHANGED,
         "INTERNAL" to R.string.edit_refusals_INTERNAL,
@@ -412,6 +414,7 @@ internal fun saidWord(w: EditWord): String? = when (w) {
     EditWord.Restored -> stringResource(R.string.house_edit_restored)
     EditWord.Failed -> stringResource(R.string.house_edit_failed)
     EditWord.NotEditable -> stringResource(R.string.house_edit_not_editable)
+    is EditWord.Paired -> stringResource(if (w.on) R.string.house_edit_paired else R.string.house_edit_unpaired)
     is EditWord.Magnet -> stringResource(if (w.on) R.string.house_edit_magnet_on else R.string.house_edit_magnet_off)
     is EditWord.Frame -> stringResource(if (w.local) R.string.house_edit_gizmo_local else R.string.house_edit_gizmo_world)
     EditWord.NothingHere -> stringResource(R.string.house_edit_nothing_here)

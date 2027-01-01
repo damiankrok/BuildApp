@@ -142,14 +142,20 @@ export function beamCoping(model: CanonicalBuildingModel, beam: LinearSolid, mat
       return t > 0 && t < L && s > 0 && s < w.t
     })
   const free = (t: number, s: number): boolean => !blocked(at(t, s, top))
+  // an end cut aslant lies against what it is cut along: the metal ends there too, and there is no edge to turn down
+  const cutAt = (cut: LinearSolid['startCut'], s: number, square: number): number => {
+    const k = cut ? cut.normal.x * u.x + cut.normal.z * u.z : 0
+    return !cut || Math.abs(k) < 0.2 ? square : ((cut.point.x - a.x - n.x * s) * cut.normal.x + (cut.point.z - a.z - n.z * s) * cut.normal.z) / k
+  }
+  const cuts = { ...(beam.startCut ? { startCut: beam.startCut } : {}), ...(beam.endCut ? { endCut: beam.endCut } : {}) }
   const mid = top + (rise - drop) / 2
   const piece = (tag: string, start: LinearSolid['start'], end: LinearSolid['end'], width: number, depth: number): LinearSolid => ({ id: `${beam.id}:coping-${tag}`, levelId: beam.levelId, hostId: beam.id, role: 'COPING', start, end, width: r6(width), depth: r6(depth), materialId })
-  const [left, right, first, last] = [free(length / 2, -d / 2 - 0.05), free(length / 2, d / 2 + 0.05), free(-0.05, 0), free(length + 0.05, 0)]
+  const [left, right, first, last] = [free(length / 2, -d / 2 - 0.05), free(length / 2, d / 2 + 0.05), !beam.startCut && free(-0.05, 0), !beam.endCut && free(length + 0.05, 0)]
   const [t0, t1] = [first ? -o : 0, last ? length + o : length]
   return [
-    piece('cap', at(0, 0, top + rise / 2), at(length, 0, top + rise / 2), rise, d),
-    ...(left ? [piece('left', at(t0, -(d + o) / 2, mid), at(t1, -(d + o) / 2, mid), drop + rise, o)] : []),
-    ...(right ? [piece('right', at(t0, (d + o) / 2, mid), at(t1, (d + o) / 2, mid), drop + rise, o)] : []),
+    { ...piece('cap', at(0, 0, top + rise / 2), at(length, 0, top + rise / 2), rise, d), ...cuts },
+    ...(left ? [{ ...piece('left', at(cutAt(beam.startCut, -(d + o) / 2, t0), -(d + o) / 2, mid), at(cutAt(beam.endCut, -(d + o) / 2, t1), -(d + o) / 2, mid), drop + rise, o), ...cuts }] : []),
+    ...(right ? [{ ...piece('right', at(cutAt(beam.startCut, (d + o) / 2, t0), (d + o) / 2, mid), at(cutAt(beam.endCut, (d + o) / 2, t1), (d + o) / 2, mid), drop + rise, o), ...cuts }] : []),
     ...(first ? [piece('first', at(-o / 2, -d / 2, mid), at(-o / 2, d / 2, mid), drop + rise, o)] : []),
     ...(last ? [piece('last', at(length + o / 2, -d / 2, mid), at(length + o / 2, d / 2, mid), drop + rise, o)] : []),
   ]

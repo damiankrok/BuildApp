@@ -400,7 +400,7 @@ private fun PlotHead(session: PlotSession, onSnap: (Boolean) -> Unit) {
             Text(stringResource(R.string.plot_size, draft.area, draft.area / 100, draft.perimeter), Modifier.semantics { contentDescription = spoken },
                 style = MaterialTheme.typography.bodyMedium, color = glassInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        com.buildplan.preview.ui.edit.MagnetSwitch(session.snapping) { onSnap(it) }
+        com.buildplan.preview.ui.edit.MagnetSwitch(session.snapping, named = false) { onSnap(it) }
     }
 }
 

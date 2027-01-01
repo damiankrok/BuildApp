@@ -80,13 +80,25 @@ function features(m: CanonicalBuildingModel): Feature[] {
       for (const up of [false, true]) out.push({ id: r.id, code: 'ROOF_EDGE', a, b, up, inside: false, ridge: true })
     }
   }
-  for (const s of [...m.slabs, ...m.terraces, ...m.platforms]) ring(s.id, 'SLAB_EDGE', s.polygon.map((p) => at(p, y0(s.levelId) + s.topOffset)), s.levelId)
-  for (const b of m.balconies) ring(b.id, 'SLAB_EDGE', floorCorners(b).map((p) => at(p, y0(b.levelId) + b.topOffset)), b.levelId)
+  for (const s of [...m.slabs, ...m.terraces, ...m.platforms, ...m.balconies]) {
+    const top = y0(s.levelId) + s.topOffset
+    const corners = floorCorners(s)
+    ring(s.id, 'SLAB_EDGE', corners.map((p) => at(p, top)), s.levelId)
+    // its underside: a beam's is drawn level with it
+    corners.forEach((p, i) => out.push({ id: s.id, code: 'SLAB_EDGE', a: at(p, top - s.thickness), b: at(corners[(i + 1) % corners.length], top - s.thickness), up: true, levelId: s.levelId, inside: false }))
+  }
   for (const s of m.linearSolids) {
     if (Math.hypot(s.end.x - s.start.x, s.end.z - s.start.z) < 0.01) {
       out.push({ id: s.id, code: 'CENTRE', a: s.start, b: s.end, up: false, inside: false })
       const top = s.end.y > s.start.y ? s.end : s.start
       out.push({ id: s.id, code: 'SAME_HEIGHT', a: top, b: top, up: true, inside: false })
+    } else if (s.role === 'BEAM' && Math.abs(s.start.y - s.end.y) < 1e-6) {
+      // the four sides of a beam, its top and its underside: what stands beside it goes on in the same face
+      const L = Math.hypot(s.end.x - s.start.x, s.end.z - s.start.z)
+      const n = { x: (-(s.end.z - s.start.z) / L) * (s.depth / 2), z: ((s.end.x - s.start.x) / L) * (s.depth / 2) }
+      const box = [at({ x: s.start.x - n.x, z: s.start.z - n.z }, s.start.y), at({ x: s.end.x - n.x, z: s.end.z - n.z }, s.start.y), at({ x: s.end.x + n.x, z: s.end.z + n.z }, s.start.y), at({ x: s.start.x + n.x, z: s.start.z + n.z }, s.start.y)]
+      box.forEach((p, i) => out.push({ id: s.id, code: 'WALL_FACE', a: p, b: box[(i + 1) % 4], up: false, inside: false }))
+      for (const k of [s.width / 2, -s.width / 2]) out.push({ id: s.id, code: 'SAME_HEIGHT', a: { ...s.start, y: s.start.y + k }, b: { ...s.end, y: s.end.y + k }, up: true, inside: false })
     }
   }
   known.set(m, out)

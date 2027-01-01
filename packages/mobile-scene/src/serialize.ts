@@ -13,7 +13,7 @@
  * reach the hash.
  */
 import { createHash } from 'node:crypto'
-import type { MobileSceneBundle } from './types.js'
+import type { MobileMesh, MobileScene, MobileSceneBundle } from './types.js'
 
 const isNumber = (v: unknown): boolean => typeof v === 'number'
 
@@ -50,11 +50,31 @@ export const bundleContentHash = (bundle: MobileSceneBundle): string => sha256(h
  */
 export const serializeBundle = (bundle: MobileSceneBundle): string => JSON.stringify(sortKeysDeep(bundle)) + '\n'
 
+/** A mesh is never changed once it is flattened, so its text is written once however often the house is saved. */
+const meshTexts = new WeakMap<MobileMesh, string>()
+
+function meshText(mesh: MobileMesh): string {
+  let text = meshTexts.get(mesh)
+  if (text === undefined) meshTexts.set(mesh, (text = JSON.stringify(sortKeysDeep(mesh))))
+  return text
+}
+
+function sceneText(scene: MobileScene): string {
+  const pieces = Object.keys(scene).sort().flatMap((k) => {
+    const v = scene[k as keyof MobileScene]
+    if (v === undefined) return []
+    return [`${JSON.stringify(k)}:${k === 'meshes' ? `[${scene.meshes.map(meshText).join(',')}]` : JSON.stringify(sortKeysDeep(v))}`]
+  })
+  return `{${pieces.join(',')}}`
+}
+
 /** What `serializeBundle` gives for [bundle] once it carries its hash. */
 export function sealedText(bundle: MobileSceneBundle): string {
-  const { contentHash: _ignored, ...rest } = bundle
+  const { contentHash: _ignored, scene, ...rest } = bundle
   const sorted = sortKeysDeep(rest) as Record<string, unknown>
   const pieces = Object.entries(sorted).map(([k, v]): [string, string] => [k, `${JSON.stringify(k)}:${JSON.stringify(v)}`])
+  const before = pieces.findIndex(([k]) => k > 'scene')
+  pieces.splice(before < 0 ? pieces.length : before, 0, ['scene', `"scene":${sceneText(scene)}`])
   const hash = sha256(`{${pieces.map(([, t]) => t).join(',')}}`)
   const at = pieces.findIndex(([k]) => k > 'contentHash')
   pieces.splice(at < 0 ? pieces.length : at, 0, ['contentHash', `"contentHash":${JSON.stringify(hash)}`])

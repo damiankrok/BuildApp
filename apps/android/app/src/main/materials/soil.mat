@@ -26,6 +26,8 @@ material {
         { type : sampler2d, name : land },
         // Where the picture of the plot lies: west, rear, 1 / width, 1 / depth.
         { type : float4, name : landPlan },
+        // How unevenly it grows (`GroundTextures.lay`).
+        { type : sampler2d, name : lay },
         { type : float4, name : grass },
         { type : float, name : mud },
         // As in `technical`: how wet, how much darker that is, how rough it leaves it; how bright the sky is it throws back.
@@ -99,9 +101,11 @@ fragment {
         float near = 1.0 - smoothstep(0.012, 0.060, pixel);
         float middle = 1.0 - smoothstep(0.05, 0.22, pixel);
         // Broad patches, from a stride to the width of a garden, never a pattern.
-        float patchy = patches(g);
-        float broad = plains(g);
-        float vast = vastly(g);
+        vec4 laid = texture(materialParams_lay, laidAt(g));
+        vec4 wide = texture(materialParams_lay, wideAt(g));
+        float patchy = laid.x;
+        float broad = mix(laid.y, wide.x, 0.35);
+        float vast = wide.y;
         // A face is laid from the two sides it can look to, so the picture never winds round a corner of the pit or the brow.
         float sideways = smoothstep(0.35, 0.65, abs(n.x) / max(abs(n.x) + abs(n.z), 1e-3));
         vec3 side = mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), sideways);
@@ -166,16 +170,19 @@ fragment {
             leaf *= greens(thirst);
             leaf = mix(leaf, vec3(dot(leaf, vec3(0.45, 0.50, 0.05))) * vec3(1.22, 1.02, 0.52), clamp(0.50 * thin + 0.42 * (1.0 - level) + 0.30 * smoothstep(0.72, 0.95, thirst), 0.0, 0.85));
             // Clover: rounder, darker and greyer leaves in patches of their own, with white heads in the largest of them.
-            float clover = smoothstep(0.58, 0.80, ringNoise(g * 0.47 + 71.0) + 0.16 * (bunch.a - 0.4)) * (1.0 - thin) * level;
+            float clover = smoothstep(0.60, 0.88, laid.z + 0.34 * (bunch.b - 0.6) + 0.22 * (t.b - 0.5) * middle) * (1.0 - thin) * level;
             if (clover > 0.01) {
                 vec4 round_ = texture(materialParams_earth, g * EARTH * 1.9 + 0.13);
                 vec3 trefoil = blade * mix(vec3(0.48, 0.66, 0.50), vec3(0.98, 1.18, 0.96), smoothstep(0.15, 0.75, round_.b)) * (0.86 + 0.28 * round_.a);
-                leaf = mix(leaf, mix(blade * vec3(0.84, 1.00, 0.84), trefoil, middle), 0.62 * clover);
+                // From afar it is a breath cooler than the grass round it, and no more: a patch is not a stain.
+                leaf = mix(leaf, mix(leaf * vec3(0.90, 0.99, 0.95), trefoil, near), 0.62 * clover);
                 h = mix(h, round_.b, clover * near);
             }
             // Long grass on a bank lies in locks, straw above and deep green between them.
+            if (bank > 0.01) {
             float lock_ = ringNoise(vec2(face.x * 11.0 + 1.5 * patchy, p.y * 2.1)) * 0.6 + ringNoise(vec2(face.x * 23.0, p.y * 4.3 + 4.0)) * 0.4;
             leaf *= mix(vec3(1.0), mix(vec3(0.74, 0.82, 0.68), vec3(1.16, 1.08, 0.86), smoothstep(0.30, 0.68, lock_)), 0.6 * bank * middle);
+            }
             leaf *= against(eye, h);
 #if defined(LAWN)
             if (materialParams.under.x > 0.0) {
@@ -188,7 +195,7 @@ fragment {
             // Uncut grass in the lee of a wall or a post: deeper, and it keeps the sky out at its foot.
             leaf *= mix(vec3(1.0), vec3(0.70, 0.79, 0.70), tall * (0.55 + 0.35 * (1.0 - h)));
             // A daisy here and there, gone to a paler green before it is smaller than a pixel.
-            float meadow = smoothstep(0.60, 0.74, ringNoise(turned(g) * 0.36 + 53.0)) * (1.0 - thin) * (1.0 - tall) * level;
+            float meadow = smoothstep(0.52, 0.80, laid.w) * (1.0 - thin) * (1.0 - tall) * level;
             if (meadow > 0.02) {
                 highp vec2 q = g * 5.3;
                 highp vec2 cell = floor(q);

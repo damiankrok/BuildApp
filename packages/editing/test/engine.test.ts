@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, wri
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { loadBundle } from '@buildapp/mobile-scene'
+import { buildMobileSceneBundle, loadBundle, serializeBundle } from '@buildapp/mobile-scene'
 import { parseModel, serializeModel } from '@buildapp/model'
 import { HouseEditorEngine, VOCABULARY, type EditReply, type EditSheet, type EditState } from '../src/index.js'
 import { HOUSES, SCENES_DIR } from './support/houses.js'
@@ -38,6 +38,18 @@ describe('the editing session', () => {
     const { state, work } = opened()
     expect(state).toMatchObject({ revision: 0, editCount: 0, canUndo: false, canRedo: false, scene: null })
     expect(readdirSync(work)).toEqual([])
+  })
+
+  it('writes after many edits the scene a house never seen before would have, whatever it kept from the ones before (1440)', () => {
+    const { engine, work } = opened()
+    const edits = [0.5, 0.2, 0.7].map((push) => ({ type: 'SET' as const, target: wall, values: { push } }))
+    for (const edit of edits) {
+      const r = engine.handle({ id: 2, op: 'APPLY', edit })
+      if (!r.ok) continue
+      expect(read(work, 'scene.json')).toBe(serializeBundle(buildMobileSceneBundle(parseModel(read(work, 'model.json')))))
+    }
+    stateOf(engine.handle({ id: 3, op: 'UNDO' }))
+    expect(read(work, 'scene.json')).toBe(serializeBundle(buildMobileSceneBundle(parseModel(read(work, 'model.json')))))
   })
 
   it('writes the log, the model and the scene after an edit, and gives them back when it is taken back', () => {

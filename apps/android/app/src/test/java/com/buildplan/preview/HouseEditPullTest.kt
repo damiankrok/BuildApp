@@ -19,7 +19,6 @@ import com.buildplan.preview.ui.edit.Grip
 import com.buildplan.preview.ui.edit.HandleHold
 import com.buildplan.preview.ui.edit.NumberPlace
 import com.buildplan.preview.ui.edit.PullPace
-import com.buildplan.preview.ui.edit.Tag
 import com.buildplan.preview.ui.edit.TagRule
 import com.buildplan.preview.ui.edit.Tape
 import com.buildplan.preview.ui.edit.Sight
@@ -223,23 +222,12 @@ class HouseEditPullTest {
         assertNull(Tape.of(EditParam("distanceStart", type = "LENGTH", value = JsonPrimitive(1.5))))
     }
 
-    @Test fun numbersStandBesideTheirHandlesAndNeverOnOneAnother() {
+    @Test fun numbersOnTapesNeverLieOnOneAnother() {
         val window = Rect(0f, 0f, 1000f, 1500f)
         val taken = ArrayList<Rect>()
-        repeat(12) { i ->
-            val at = Offset(300f + (i % 4) * 130f, 500f + (i / 4) * 130f)
-            TagRule.place(at, Offset(1f, 0f), Size(100f, 40f), 20f, window) { b -> taken.any { it.overlaps(b) } }?.let { taken += it }
-        }
-        assertTrue(taken.size >= 8)
+        for (i in 0..3) TagRule.onTape(Offset(100f, 400f + i * 30f), Offset(900f, 400f + i * 30f), Size(100f, 40f), window) { b -> taken.any { it.overlaps(b) } }?.let { taken += it }
+        assertTrue(taken.size >= 3)
         for (i in taken.indices) for (j in 0 until i) assertFalse(taken[i].overlaps(taken[j]))
-        val tags = taken.mapIndexed { i, r -> Tag(r, "p$i", null) }
-        assertEquals("p3", TagRule.under(taken[3].center + Offset(5f, 5f), tags, 130f)!!.param)
-        assertNull(TagRule.under(Offset(10f, 10f), tags, 130f))
-        val move = handle(axis("offset", 1.0, 0.0, 0.0), axis("sill", 0.0, 1.0, 0.0), shape = "MOVE")
-        val ways = hold(move, eyeOf(0.0, 10.0, 12.0)).ways
-        assertEquals("tapes say where it stands", listOf("sill"), TagRule.ways(Grip.Kind.ARROW, ways, tapes = true).map { it.param })
-        assertEquals(2, TagRule.ways(Grip.Kind.ARROW, ways, tapes = false).size)
-        assertTrue(TagRule.ways(Grip.Kind.FREE, ways, tapes = false).isEmpty())
     }
 
     @Test fun theNumberNeverLiesUnderTheFingerNorOutside() {

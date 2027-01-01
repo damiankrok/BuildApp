@@ -77,7 +77,8 @@ vertex {
     }
 }
 fragment {
-    float hash3(highp vec3 i) { return fract(sin(dot(i, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+#include "hash.glsl"
+    float hash3(highp vec3 i) { return knotHash(i); }
     float lumps(highp vec3 x) {
         highp vec3 i = floor(x);
         vec3 f = fract(x);

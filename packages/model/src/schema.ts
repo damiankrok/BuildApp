@@ -1346,12 +1346,15 @@ export type Material = z.infer<typeof MaterialSchema>
 export const ConstraintSchema = z
   .object({
     ...base,
-    kind: z.enum(['FIXED_VALUE', 'EQUAL', 'ALIGN', 'NOTE']),
+    /** SYMMETRY (1440, additive): its two targets mirror each other across `plane`; the editor keeps them so. */
+    kind: z.enum(['FIXED_VALUE', 'EQUAL', 'ALIGN', 'NOTE', 'SYMMETRY']),
     targetIds: z.array(IdSchema).min(1),
     /** Property the constraint speaks about, e.g. "height", "thickness". */
     property: z.string().optional(),
     value: finite.optional(),
     tolerance: nonNegative.optional(),
+    /** SYMMETRY: an upright plane, by a point of the plan and its unit normal there. */
+    plane: z.object({ at: Vec2Schema, normal: Vec2Schema }).strict().optional(),
     note: z.string().optional(),
   })
   .strict()

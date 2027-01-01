@@ -371,6 +371,7 @@ export function editorOf(def: EditorDefinition): KindEditor {
   const works = (m: Model, id: string, key: string) => (v: number): boolean => checked(m, def.apply(m, id, { [key]: v })).ok
   const run: KindEditor = {
     takes: def.takes,
+    told: described,
     sheet(m, id, only): EditSheet | null {
       const whole = described(m, id)
       if (!whole) return null

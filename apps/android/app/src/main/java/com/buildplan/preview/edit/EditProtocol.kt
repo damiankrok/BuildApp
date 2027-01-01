@@ -75,6 +75,8 @@ data class EditSheet(
     val outline: List<List<BundleVec3>> = emptyList(),
     /** A partition as it runs on the plan; null for everything else. */
     val run: EditRun? = null,
+    /** What it mirrors; with the action PAIR and no twin it could be paired with another of its kind. */
+    val twin: String? = null,
 )
 
 /** A place [t] metres along it is `start + along * t`; [across] leads from its one face to the other. The model's x and z. */
@@ -94,6 +96,7 @@ data class Edit(
     val at: BundleVec3? = null,
     val values: Map<String, JsonElement>? = null,
     val span: EditSpan? = null,
+    val with: String? = null,
 ) {
     companion object {
         fun set(target: String, values: Map<String, JsonElement>) = Edit("SET", target = target, values = values)
@@ -103,6 +106,8 @@ data class Edit(
         fun duplicate(target: String, at: BundleVec3? = null) = Edit("DUPLICATE", target = target, at = at)
         fun split(target: String, at: BundleVec3) = Edit("SPLIT", target = target, at = at)
         fun mirror(target: String) = Edit("MIRROR", target = target)
+        /** [twin] mirrors [target] from now on; null lets the pair go. */
+        fun pair(target: String, twin: String?) = Edit("PAIR", target = target, with = twin)
     }
 }
 

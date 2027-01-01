@@ -6,6 +6,7 @@
  * `freshId` (`ids.ts`), never from the model's `nextId`.
  */
 import type { CanonicalBuildingModel } from '@buildapp/model'
+import type { Description } from './roof-kit.js'
 import type { Edit, EditNotice, EditSheet, Vec3 } from './protocol.js'
 
 export type Values = Record<string, number | string | boolean | null>
@@ -22,6 +23,8 @@ export type KindEditor = {
   /** [only]: one number is asked for, and nothing else is measured; every limit costs a dozen tries of the whole edit. */
   sheet(model: CanonicalBuildingModel, id: string, only?: string): EditSheet | null
   set(model: CanonicalBuildingModel, id: string, values: Values): EditResult
+  /** What the object is, with no limit tried: cheap enough to ask at every step of a pull. */
+  told?(model: CanonicalBuildingModel, id: string): Description | null
   remove?(model: CanonicalBuildingModel, id: string, span?: { from: number; to: number }): EditResult
   duplicate?(model: CanonicalBuildingModel, id: string, at?: Vec3): EditResult
   split?(model: CanonicalBuildingModel, id: string, at: Vec3): EditResult

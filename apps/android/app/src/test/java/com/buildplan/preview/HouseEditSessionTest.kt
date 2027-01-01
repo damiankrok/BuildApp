@@ -751,4 +751,44 @@ class HouseEditSessionTest {
         session.close { closed = true; assertEquals(1, engine.done.size) }
         assertTrue(closed)
     }
+
+    @Test fun theSecondOfAPairIsWhatIsTouchedNext() {
+        engine.sheets["window"] = engine.sheets.getValue("window").copy(actions = listOf(EditAction("PAIR"), EditAction("REMOVE")))
+        session.choose("window")
+        session.twin()
+        assertEquals(EditPage.Twin, session.page)
+        // A wall is no window: what stands behind it is tried too, and the one that is alike has it.
+        engine.refuse = { e -> EditRefusal("NOT_ALIKE").takeIf { e.type == "PAIR" && e.with == "wall" } }
+        session.pair(listOf("wall"))
+        assertEquals("still asking", EditPage.Twin, session.page)
+        session.pair(listOf("window", "wall", "other"))
+        assertEquals(EditPage.Sheet, session.page)
+        assertEquals("window" to "other", engine.done.single().let { it.target to it.with })
+        assertEquals("window", session.chosen)
+        // Paired, the same word lets it go.
+        engine.sheets["window"] = engine.sheets.getValue("window").copy(twin = "other")
+        session.choose(null); session.choose("window")
+        session.twin()
+        assertEquals("window" to null, engine.done.last().let { it.target to it.with })
+        assertEquals("PAIR", engine.done.last().type)
+    }
+
+    @Test fun theGlassPutDownStaysDownAndOnlyTheLookBringsItUp() {
+        engine.sheets["window"] = engine.sheets.getValue("window").let { w -> w.copy(params = w.params + EditParam("frame", "LOOK", "COLOUR", JsonPrimitive("#333333"))) }
+        var kept: Boolean? = null
+        val s = EditSession(engine, scope, { emptyList() }, Dispatchers.Unconfined, onFold = { kept = it })
+        s.choose("window")
+        assertFalse(s.low)
+        s.fold(true)
+        assertTrue(s.low); assertEquals(true, kept)
+        assertTrue(EditTab.LOOK in s.tabs)
+        val first = s.tab!!
+        s.open(EditTab.LOOK)
+        assertFalse("colours are nothing but the glass", s.low); assertTrue(s.folded)
+        s.open(first)
+        assertTrue(s.low)
+        // The word that is chosen, touched again, asks for what is under it.
+        s.open(first)
+        assertFalse(s.low); assertEquals(false, kept)
+    }
 }

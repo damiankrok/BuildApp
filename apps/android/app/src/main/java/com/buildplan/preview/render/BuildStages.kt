@@ -398,7 +398,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             for (s in soils) {
                 // The material wants every picture it names: the ground's own come from `GroundLayer` before the first frame,
                 // the hollows with the first rain (`WetSurfaces`), and the lamps' it never asks for.
-                for (name in listOf("earth", "turf", "land", "basin", "facadeLight")) s.setParameter(name, clumps(), relief)
+                for (name in listOf("earth", "turf", "lay", "land", "basin", "facadeLight")) s.setParameter(name, clumps(), relief)
                 s.setParameter("stylize", 0f, 0f, 0f, 0f)
                 s.setParameter("postRadius", 0f)
                 s.setParameter("frame", of.groundY.toFloat(), 0f, 0.12f, 0.9928f)

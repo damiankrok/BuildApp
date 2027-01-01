@@ -26,8 +26,19 @@ import {
 
 const byId = <T extends { id: string }>(list: readonly T[]): T[] => [...list].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
+/** A mesh the compiler hands over again is flattened once: an edit changes a few of hundreds. */
+const flattened = new WeakMap<CompiledMesh, MobileMesh>()
+
 /** Flatten one compiled mesh. No transform, no rounding: the same numbers. */
 export function flattenMesh(mesh: CompiledMesh, semanticGroup: SemanticGroup): MobileMesh {
+  const had = flattened.get(mesh)
+  if (had && had.semanticGroup === semanticGroup) return had
+  const made = flattenedNow(mesh, semanticGroup)
+  flattened.set(mesh, made)
+  return made
+}
+
+function flattenedNow(mesh: CompiledMesh, semanticGroup: SemanticGroup): MobileMesh {
   const positions = new Array<number>(mesh.triangles.length * 9)
   let i = 0
   for (const t of mesh.triangles) {

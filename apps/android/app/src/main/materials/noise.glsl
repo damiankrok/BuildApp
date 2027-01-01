@@ -1,5 +1,6 @@
+#include "hash.glsl"
     // A number in 0..1 for a place, and smooth noise over a lattice of ones: for the ground, its water and its grass.
-    float ringHash(highp vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float ringHash(highp vec2 p) { return knotHash(p); }
 
     float ringNoise(highp vec2 x) {
         highp vec2 i = floor(x);

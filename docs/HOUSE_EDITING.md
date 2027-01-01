@@ -310,3 +310,27 @@ a side of weight 0. `sketch-roof.ts` uses it whenever the outline is not a recta
   circumstances they were made in. `house-of-parts.test.ts` holds a house compiled this way to the one compiled from nothing.
 - On the phone: an edited house is drawn at most sixty times a second (`FramePace`), the garden rests six seconds after the last touch,
   a preview is asked for at most twenty-five times a second, and a solid under the finger keeps its buffers (`LiveSolids`).
+
+## Surfaces that meet, pairs, chimneys (1440)
+
+**Surface to surface** (`fitting.ts`). A level beam whose end comes to a slanting side of a balcony, platform, terrace, slab or
+wall is cut along that side (`startCut`/`endCut`), so the whole face lies on it and not one corner. The end snaps to where it
+meets that surface; a turn snaps parallel and square to slanting sides near by. Another length of that end drops its old cut
+first. The undersides of slabs and balconies and the four sides, top and underside of level beams are guides like walls are.
+
+**Pairs** (`symmetry.ts`). The model holds a constraint `SYMMETRY` with the two things and the plane between them. `PAIR` makes
+one (`with: id`) or lets it go (`with: null`); both must be of one kind, or the answer is `NOT_ALIKE`. The plane is the middle
+of the house or of the wall when that is within 0.75 m of halfway between the two, and halfway otherwise. After every other edit
+the twin follows: an opening by its record (ring, panes, hinges mirrored), anything else by the numbers of its sheet. If the
+twin cannot follow, nothing is changed. A sheet carries `twin` and the action `PAIR` where a pair is possible.
+
+**Chimneys** (`roof-carry.ts`). A chimney keeps its height over the highest roof within three metres of it, and comes out at
+least 30 cm, whatever is done to the roof: pitch, ridge up or aside, height.
+
+**What is kept between two edits.** A compiled mesh whose triangles and neighbours are as they were is the same object again, so
+it is not welded, flattened or written out a second time (`weld.ts`, `mobile-scene/serialize.ts`). The file is the same to the
+byte as one made from nothing (`engine.test.ts`).
+
+**In the app.** No number stands on the house at rest; one is shown by the finger during a pull and for a second after. The glass
+is drawn down to its four words and up again (`EditSession.fold`, remembered); "Wygląd" brings it up by itself. "Przyciągaj"
+stands beside the glass, "Symetria" among the actions of the thing in hand.

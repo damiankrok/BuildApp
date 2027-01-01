@@ -14,6 +14,7 @@ import { rejoined } from './joints.js'
 import { floorsClosed } from './rooms.js'
 import { ADDITIONS, EDITORS } from './registry.js'
 import { screensFollowed } from './screens.js'
+import { paired, twinsFollowed } from './symmetry.js'
 import { metalFollowed } from './structure.js'
 
 export const refuse = (code: string, target?: string, limit?: number): EditResult => ({ ok: false, refusal: { code, ...(target !== undefined ? { target } : {}), ...(limit !== undefined ? { limit } : {}) } })
@@ -46,6 +47,7 @@ function run(model: CanonicalBuildingModel, edit: Edit): EditResult {
     return addition ? addition.add(model, edit) : refuse('NOT_EDITABLE', host ?? undefined)
   }
   if (!findObject(model, objectOf(edit.target))) return refuse('UNKNOWN_TARGET', edit.target)
+  if (edit.type === 'PAIR') return edit.with && !findObject(model, objectOf(edit.with)) ? refuse('UNKNOWN_TARGET', edit.with) : paired(model, editorOf, objectOf(edit.target), edit.with ? objectOf(edit.with) : null)
   const editor = editorOf(model, edit.target)
   if (!editor) return refuse('NOT_EDITABLE', edit.target)
   switch (edit.type) {
@@ -82,8 +84,12 @@ function withoutSpareMaterials(model: CanonicalBuildingModel): CanonicalBuilding
 }
 
 export function performEdit(model: CanonicalBuildingModel, edit: Edit, serial: number): EditResult {
-  const asked = withSerial(serial, () => run(model, edit))
-  if (!asked.ok) return asked
+  const alone = withSerial(serial, () => run(model, edit))
+  if (!alone.ok) return alone
+  // what it mirrors goes along, the other way round
+  const both = edit.type === 'PAIR' ? alone : withSerial(serial, () => twinsFollowed(model, alone.model, editorOf, edit.type === 'ADD' ? '' : objectOf(edit.target)))
+  if (!both.ok) return both
+  const asked = { ...alone, model: both.model }
   const done = { ...asked, model: sidesTidied(asked.model) }
   // a post joined to what changed is joined to it as it is now, where that can stand
   const met = withSerial(serial, () => metalFollowed(model, screensFollowed(model, reachesFollowed(rejoined(model, done.model)))))

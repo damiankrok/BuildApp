@@ -76,7 +76,8 @@ vertex {
 }
 
 fragment {
-    float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+#include "hash.glsl"
+    float hash2(highp vec2 p) { return knotHash(p); }
 
     // 0 in a joint `j` wide, 1 on the block; `d` metres from the joint's middle. Joints thinner than a pixel fade to
     // the share of the wall they cover, so the bond never crawls.

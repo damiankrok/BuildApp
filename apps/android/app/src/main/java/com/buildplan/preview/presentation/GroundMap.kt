@@ -112,8 +112,8 @@ internal class GroundMap(scene: ModelScene, fenced: Plot, scenery: Scenery, post
                     worn = max(worn, (0.20 + 0.28 * n(x * 0.45, z * 0.45, 7)) * fall(off, 0.02, 0.42))
                 }
                 // Nobody mows a bank: it stands long there, and the rain lays the earth bare in patches (1423).
-                val bank = if (lie.level) 0.0 else 1 - fall(lie.steep(x, z), 0.16, 0.48)
-                if (bank > 0) worn = max(worn, bank * (0.98 * ramp(0.24f, 0.70f, (n(x * 0.75, z * 0.75, 31) + 0.35 * rough).toFloat())))
+                val bank = if (lie.level) 0.0 else 1 - fall(lie.steep(x, z), 0.30, 0.66)
+                if (bank > 0) worn = max(worn, bank * (0.55 * ramp(0.42f, 0.85f, (n(x * 0.75, z * 0.75, 31) + 0.35 * rough).toFloat())))
                 worn = (worn + 0.10 * fine * worn).coerceIn(0.0, 1.0)
                 // A mower's wheel runs over the edge of paving, but not along a wall or between the rails.
                 val close = max(max(exp(-max(wall, 0.0) / 0.16), exp(-stands / 0.13)), max(0.75 * exp(-max(min(slab, min(lane, step)), 0.0) / 0.07), 0.9 * fall(lip, 0.02, 0.42))).let { max(it, bank * (0.40 + 0.16 * rough)) }

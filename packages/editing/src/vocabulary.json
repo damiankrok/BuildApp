@@ -289,7 +289,8 @@
     "DUPLICATE",
     "SPLIT",
     "MIRROR",
-    "PART"
+    "PART",
+    "PAIR"
   ],
   "refusals": [
     "UNKNOWN_TARGET",
@@ -303,6 +304,7 @@
     "ROOF_WOULD_BREAK",
     "HOLDS_OTHERS",
     "UNSUPPORTED_SHAPE",
+    "NOT_ALIKE",
     "INVALID_MODEL",
     "NOTHING_CHANGED",
     "INTERNAL"

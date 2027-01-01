@@ -45,7 +45,7 @@ export type EditHandle = {
   axes: Array<{ param: string; axis: Vec3; perMetre: number; min: number; max: number; step: number; /** worth stopping at (alignments), as values of `param`, nearest first: those of `guides` */ snaps?: number[]; guides?: EditGuide[] }>
 }
 
-export type EditAction = { code: 'REMOVE' | 'DUPLICATE' | 'SPLIT' | 'MIRROR' | 'PART' }
+export type EditAction = { code: 'REMOVE' | 'DUPLICATE' | 'SPLIT' | 'MIRROR' | 'PART' | 'PAIR' }
 
 export type EditSheet = {
   target: string
@@ -54,6 +54,8 @@ export type EditSheet = {
   params: EditParam[]
   handles: EditHandle[]
   actions: EditAction[]
+  /** What it mirrors, by the id of that; null: nothing, and it could be paired with one of its kind. Absent: it knows no mirror. */
+  twin?: string | null
   /** What can be put on this object (a window in a wall, a dormer on a roof). */
   additions: string[]
   /** A side of the house (`face:…`) is no object of the scene: the objects it is made of, and its outline as closed loops. */
@@ -84,6 +86,8 @@ export type Edit =
   /** A wall gets a corner at `at`: from then on it is two walls that move apart from each other. */
   | { type: 'SPLIT'; target: string; at: Vec3 }
   | { type: 'MIRROR'; target: string }
+  /** From now on the two mirror each other, `with` brought to what `target` is; null lets the pair go. */
+  | { type: 'PAIR'; target: string; with?: string | null }
 
 export type EditNotice = { code: string; target?: string; count?: number; value?: number }
 

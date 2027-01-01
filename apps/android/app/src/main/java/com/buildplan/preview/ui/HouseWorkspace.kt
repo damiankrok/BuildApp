@@ -548,7 +548,7 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             // One place for the house, known before the panel is drawn: it never chases the panel's own height.
             // The editing glass changes with what is in hand; the house under the finger never does.
             houseEditing && sidePanel -> ContentInsets(left = (chromeLeft + 2 * margin + with(windowDensity) { EditFrame.sideWidth.toPx() }).roundToInt(), top = topInset, bottom = (chromeBottom + margin).roundToInt())
-            houseEditing -> rest.copy(bottom = (chromeBottom + margin + with(windowDensity) { editHeight(maxHeight, model.houseEdit?.session?.flat == true).toPx() }).roundToInt())
+            houseEditing -> rest.copy(bottom = (chromeBottom + margin + with(windowDensity) { editHeight(maxHeight, model.houseEdit?.session?.flat == true, model.houseEdit?.session?.folded == true).toPx() }).roundToInt())
             climateShown && !sidePanel -> rest.copy(bottom = maxOf(rest.bottom, chromeBottom +
                 with(windowDensity) { minOf(CLIMATE_FRAME, maxHeight * 0.45f).roundToPx() }))
             elementOpen -> elementInsets ?: rest

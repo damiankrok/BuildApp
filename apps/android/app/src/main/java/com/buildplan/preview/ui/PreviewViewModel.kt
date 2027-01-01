@@ -296,6 +296,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         get() = prefs.getBoolean(GIZMO_KEY, true)
         set(on) = prefs.edit().putBoolean(GIZMO_KEY, on).apply()
 
+    /** Of the editing glass only its words stay. */
+    internal var editFolded: Boolean
+        get() = prefs.getBoolean(FOLD_KEY, false)
+        set(on) = prefs.edit().putBoolean(FOLD_KEY, on).apply()
+
     /** The house is edited from above, a storey at a time. */
     internal var editFlat: Boolean
         get() = prefs.getBoolean(FLAT_KEY, true)
@@ -2795,6 +2800,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         /** Drawn to lines, right angles and whole measures while the plot or the house is edited. */
         const val STEPS_KEY = "stepsSeen"
         const val SNAP_KEY = "edit.snap"
+        const val FOLD_KEY = "editFolded"
         const val GIZMO_KEY = "edit.gizmo.local"
         const val FLAT_KEY = "edit.above"
         private const val ABOVE_STEP_MS = 360L

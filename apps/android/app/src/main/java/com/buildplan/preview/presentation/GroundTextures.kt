@@ -25,10 +25,15 @@ internal object GroundTextures {
     @Volatile var store: KeptHouse? = null
 
     val turf: SiteTextures.Picture by lazy { store?.picture("turf", ::blades) ?: blades() }
+    /** How many metres [lay] covers before it comes again. */
+    const val LAY_M = 24.0
+
+    /** How unevenly things grow: r patches of a stride, g of a few metres, b clover, a daisies. Each runs like spilt water, never along a grid. */
+    val lay: SiteTextures.Picture by lazy { store?.picture("lay", ::growth) ?: growth() }
     val earth: SiteTextures.Picture by lazy { store?.picture("earth", ::crumbs) ?: crumbs() }
 
-    /** Both, on the calling (background) thread. */
-    fun warm() { turf; earth }
+    /** All of them, on the calling (background) thread. */
+    fun warm() { turf; earth; lay }
 
     private class Dice(private var state: Int) {
         fun next(): Float { state = state * 1103515245 + 12345; return ((state ushr 9) and 0x3fffff) / 4194304f }
@@ -74,6 +79,36 @@ internal object GroundTextures {
             }
         }
         return picture { at, out -> out[0] = 0.5f + 0.5f * sx[at]; out[1] = 0.5f + 0.5f * sy[at]; out[2] = high[at] * 1.05f; out[3] = tone[at] }
+    }
+
+    private fun growth(): SiteTextures.Picture {
+        val n = LAY
+        val fields = intArrayOf(19, 7, 6, 5).mapIndexed { c, cells -> field(n, cells, 11 + 17 * c) }
+        val bytes = ByteBuffer.allocateDirect(n * n * 4).order(ByteOrder.nativeOrder())
+        for (at in 0 until n * n) for (f in fields) bytes.put((f[at].coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte())
+        bytes.rewind()
+        return SiteTextures.Picture(n, bytes)
+    }
+
+    /** Four octaves over [cells] to a side, pulled out of their lattice by two others; its middle 0.5, two thirds of it within 0.2. */
+    private fun field(n: Int, cells: Int, seed: Int): FloatArray {
+        val out = FloatArray(n * n)
+        WorldNoise.parallel(n) { k ->
+            for (i in 0 until n) {
+                val x = i.toFloat() / n; val y = k.toFloat() / n
+                val u = x + 0.55f / cells * WorldNoise.tile(x * cells, y * cells, cells, cells, seed + 1) + 0.25f / cells * WorldNoise.tile(x * cells * 3, y * cells * 3, cells * 3, cells * 3, seed + 2)
+                val v = y + 0.55f / cells * WorldNoise.tile(x * cells, y * cells, cells, cells, seed + 3) + 0.25f / cells * WorldNoise.tile(x * cells * 3, y * cells * 3, cells * 3, cells * 3, seed + 4)
+                var sum = 0f; var of = cells; var part = 1f
+                repeat(4) { o -> sum += part * WorldNoise.tile(u * of, v * of, of, of, seed + 5 + o); of = of * 2 + 1; part *= 0.52f }
+                out[k * n + i] = sum
+            }
+        }
+        val mean = out.average().toFloat()
+        var spread = 0.0
+        for (v in out) spread += (v - mean) * (v - mean)
+        val by = 0.2f / sqrt(spread / out.size).toFloat()
+        for (i in out.indices) out[i] = 0.5f + (out[i] - mean) * by
+        return out
     }
 
     private fun crumbs(): SiteTextures.Picture {
@@ -144,6 +179,7 @@ internal object GroundTextures {
         return SiteTextures.Picture(SIZE, bytes)
     }
 
+    private const val LAY = 256
     private const val BLADES = 27_000
     private val PASSES = listOf(Pass(90, 7f, 13f, 1.5f, 0.05f), Pass(700, 3.5f, 7f, 1.2f, 0.10f), Pass(5200, 1.8f, 3.5f, 1.0f, 0.09f), Pass(15000, 1.0f, 1.8f, 0.8f, 0.05f))
 }

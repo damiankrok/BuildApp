@@ -5,6 +5,7 @@
 import { BAND_IS_BEAM_M, beamCoping, beamsAlong, COPING_SHEET_M, type LinearSolid, type Platform, type Vec2, type Wall } from '@buildapp/model'
 import type { Addition, EditResult, KindEditor, Refusal } from './editor.js'
 import { carries, flat, footAt, footOf, groundAt, headAt, headOf, isColumn, isLevel, isUpright, membersHit, overColumn, overhead, reachAgain, spreadOf, stanceOf, standing, withoutMembers, type Member, type Stance } from './carried.js'
+import { endsOnCuts, facesAt, fitsAhead, fitted, type Face } from './fitting.js'
 import { floorOf, freeSides, inside, outlineFrom, reachOf, refloor, sideControls, solidAt, type Floor } from './floors.js'
 import { against, carryUnder, drawnAlong, dropFloor, groundLevel, hostWall, isDormerPart, nearestFace, onWallOrPlot, openingNear } from './ground.js'
 import { freshId } from './ids.js'
@@ -289,6 +290,21 @@ function metalFollows(before: Model, draft: Model, ids: readonly string[]): Mode
   return recope(before, out, closed)
 }
 
+/** The headings that lay [s] along a side near it that stands aslant, or square to one. */
+function lies(m: Model, s: Member): Snap[] {
+  const [a, b] = [flat(s.start), flat(s.end)]
+  const near = (f: Face): boolean => [a, b, add2(a, sub2(b, a), 0.5)].some((p) => { const v = sub2(f.b, f.a); const k = clamp(dot2(sub2(p, f.a), v) / dot2(v, v), 0, 1); return len2(sub2(add2(f.a, v, k), p)) < 2.5 })
+  const out = new Map<number, Snap>()
+  for (const f of facesAt(m, s.start.y - s.width / 2, s.start.y + s.width / 2, new Set([s.id])).filter(near)) for (const turn of [0, 90]) {
+    let value = Math.atan2(f.b.z - f.a.z, f.b.x - f.a.x) * DEG + turn
+    while (value > 90) value -= 180
+    while (value <= -90) value += 180
+    value = Math.round(value * 1000) / 1000
+    if (Math.abs(value / 45 - Math.round(value / 45)) > 0.002 && !out.has(value)) out.set(value, { value, code: f.code, target: f.id, line: [at3(f.a, s.start.y), at3(f.b, s.start.y)] })
+  }
+  return [...out.values()]
+}
+
 type End = { key: string; at: 'start' | 'end'; out: Vec2 }
 /** The two ends of a level member and what their numbers are called. */
 function endsOf(s: Member): End[] {
@@ -311,7 +327,8 @@ export const BEAM_EDITOR = editorOf({
     const numbers: NumberSpec[] = []
     const handles: HandleSpec[] = []
     if (isLevel(s)) for (const e of endsOf(s)) {
-      numbers.push({ key: e.key, group: 'SIZE', type: 'LENGTH', value: L, lo: Math.min(L, 0.3), hi: Math.max(L, 12), snaps: m.linearSolids.filter((o) => isBeam(m, o) && o.id !== id).map((o): Snap => ({ value: Math.hypot(o.end.x - o.start.x, o.end.z - o.start.z), code: 'SAME_SIZE', target: o.id })) })
+      const on = fitsAhead(m, s, e.at)
+      numbers.push({ key: e.key, group: 'SIZE', type: 'LENGTH', value: L, lo: Math.min(L, 0.3), hi: Math.max(L, 12), snaps: [...(on && on.by > 1e-4 ? [{ value: L + on.by, code: on.face.code, target: on.face.id, line: on.line } satisfies Snap] : []), ...m.linearSolids.filter((o) => isBeam(m, o) && o.id !== id).map((o): Snap => ({ value: Math.hypot(o.end.x - o.start.x, o.end.z - o.start.z), code: 'SAME_SIZE', target: o.id }))] })
       handles.push({ key: e.key, shape: 'SIDE', at: s[e.at], axes: [{ param: e.key, axis: at3(e.out, 0), lines: { edges: [s[e.at]] } }] })
     }
     const deep = sidesOf(s)
@@ -328,7 +345,7 @@ export const BEAM_EDITOR = editorOf({
       { key: 'z', group: 'PLACE', type: 'LENGTH', value: mid.z, lo: mid.z - 10, hi: mid.z + 10 },
     )
     if (isLevel(s)) {
-      numbers.push({ key: 'rotation', group: 'PLACE', type: 'ANGLE', value: headingOf(s), lo: -90, hi: 90, step: 1, snaps: [0, 45, -45, 90, -90].map((value) => ({ value, code: 'RIGHT_ANGLE' as const })) })
+      numbers.push({ key: 'rotation', group: 'PLACE', type: 'ANGLE', value: headingOf(s), lo: -90, hi: 90, step: 1, snaps: [...[0, 45, -45, 90, -90].map((value) => ({ value, code: 'RIGHT_ANGLE' as const })), ...lies(m, s)] })
       handles.push({ key: 'turn', shape: 'TURN', at: at3(mid, y), axes: [{ param: 'rotation', axis: { x: 0, y: -1, z: 0 } }] })
     }
     const side = unit2(sub2(flat(s.end), flat(s.start)))
@@ -346,7 +363,13 @@ export const BEAM_EDITOR = editorOf({
     const dy = num(values, 'elevation', (s.start.y + s.end.y) / 2) - (s.start.y + s.end.y) / 2
     const L = len2(sub2(flat(s.end), flat(s.start)))
     const next: Member = { ...s, width: num(values, 'height', s.width), depth: num(values, 'depth', s.depth), start: { ...s.start }, end: { ...s.end } }
-    if (isLevel(s)) for (const e of endsOf(s)) if (e.key in values) next[e.at] = at3(add2(flat(s[e.at]), e.out, num(values, e.key, L) - L), s[e.at].y)
+    if (isLevel(s)) for (const e of endsOf(s)) if (e.key in values) {
+      next[e.at] = at3(add2(flat(s[e.at]), e.out, num(values, e.key, L) - L), s[e.at].y)
+      // drawn to another length its end is square again until it comes to something
+      delete next[e.at === 'end' ? 'endCut' : 'startCut']
+    }
+    // made deeper to one side only, the side it is cut along stays where it is
+    const slid = { ...by }
     for (const e of sidesOf(s)) if (e.key in values) {
       const more = num(values, e.key, s.depth) - s.depth
       next.depth = r6(next.depth + more)
@@ -356,8 +379,9 @@ export const BEAM_EDITOR = editorOf({
     const moved = (p: LinearSolid['start']): LinearSolid['start'] => ({ x: r6(p.x + by.x), y: r6(p.y + dy), z: r6(p.z + by.z) })
     next.start = moved(next.start)
     next.end = moved(next.end)
-    if (next.startCut) next.startCut = { ...next.startCut, point: moved(next.startCut.point) }
-    if (next.endCut) next.endCut = { ...next.endCut, point: moved(next.endCut.point) }
+    const cut = (c: NonNullable<LinearSolid['startCut']>): NonNullable<LinearSolid['startCut']> => ({ ...c, point: { x: r6(c.point.x + slid.x), y: r6(c.point.y + dy), z: r6(c.point.z + slid.z) } })
+    if (next.startCut) next.startCut = cut(next.startCut)
+    if (next.endCut) next.endCut = cut(next.endCut)
     const turned = 'rotation' in values && isLevel(s) ? num(values, 'rotation', 0) - headingOf(s) : 0
     const [cos, sin] = [Math.cos(turned / DEG), Math.sin(turned / DEG)]
     const about = add2(flat(next.start), sub2(flat(next.end), flat(next.start)), 0.5)
@@ -375,7 +399,8 @@ export const BEAM_EDITOR = editorOf({
       const foot = round({ x: footAt(c).x + by.x, y: 0, z: footAt(c).z + by.z })
       return standing(c, flat(foot), footOf(c), headOf(c), { turn: was.turn + turned, lean: { x: was.lean.x * cos - was.lean.z * sin, z: was.lean.x * sin + was.lean.z * cos } })
     }
-    let out = put(m, 'linearSolids', next, ...held.map(along))
+    const placed = ['x', 'z', 'rotation', 'elevation', ...[...endsOf(s), ...sidesOf(s)].map((e) => e.key)].some((k) => k in values) ? fitted(m, endsOnCuts(next)) : next
+    let out = put(m, 'linearSolids', placed, ...held.map(along))
     out = reachAgain(m, out, new Set(held.map((c) => c.id)))
     const lost = held.find((c) => { const n = out.linearSolids.find((x) => x.id === c.id); return !n || carries(out, n)?.id !== id })
     if (lost) return refuse('HOLDS_OTHERS', lost.id)

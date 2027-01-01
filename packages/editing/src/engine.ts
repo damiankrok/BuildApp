@@ -24,6 +24,7 @@ import { changesOf } from './changes.js'
 import { planOf } from './plan-view.js'
 import { additionsFor, editorOf, performEdit } from './perform.js'
 import { readPlanPicture } from './plan-picture.js'
+import { twinOf } from './symmetry.js'
 import { buildSketch, SKETCH_SCHEMA, type HouseSketch } from './sketch.js'
 import type { SketchedHouse, Edit, EditNotice, EditPlan, EditReply, EditRequest, EditSheet, EditState, Vec3 } from './protocol.js'
 
@@ -261,7 +262,8 @@ export class HouseEditorEngine {
     if (!findObject(model, objectOf(target))) throw new Refused({ code: 'UNKNOWN_TARGET', target })
     const sheet = editorOf(model, target)?.sheet(model, target)
     if (!sheet) throw new Refused({ code: 'NOT_EDITABLE', target })
-    const whole = { ...sheet, additions: [...new Set([...sheet.additions, ...additionsFor(model, objectOf(target))])] }
+    const twin = twinOf(model, objectOf(target), editorOf)
+    const whole = { ...sheet, ...(twin !== undefined ? { twin, actions: [...sheet.actions, { code: 'PAIR' as const }] } : {}), additions: [...new Set([...sheet.additions, ...additionsFor(model, objectOf(target))])] }
     this.sheets.set(target, whole)
     return whole
   }

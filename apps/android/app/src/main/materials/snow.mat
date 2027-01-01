@@ -186,6 +186,7 @@ fragment {
 #endif
 
 #if defined(PATCHES)
+#include "hash.glsl"
     // Lumps of broken snow: how far a place is from the crack beside it, of a lump's size.
     float crack(highp vec2 p) {
         highp vec2 i = floor(p);
@@ -193,7 +194,7 @@ fragment {
         float first = 9.0; float second = 9.0;
         for (int k = -1; k <= 1; ++k) for (int j = -1; j <= 1; ++j) {
             highp vec2 c = vec2(float(j), float(k));
-            highp vec2 h = fract(sin(vec2(dot(i + c, vec2(127.1, 311.7)), dot(i + c, vec2(269.5, 183.3)))) * 43758.5453);
+            highp vec2 h = vec2(knotHash(i + c), knotHash(i + c + 57.0));
             vec2 away = c + 0.15 + 0.7 * h - f;
             float d = dot(away, away);
             if (d < first) { second = first; first = d; } else if (d < second) second = d;

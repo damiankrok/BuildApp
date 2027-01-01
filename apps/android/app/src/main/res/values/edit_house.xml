@@ -267,6 +267,7 @@
     <string name="edit_actions_SPLIT">Podziel</string>
     <string name="edit_actions_MIRROR">Odbij</string>
     <string name="edit_actions_PART">Część</string>
+    <string name="edit_actions_PAIR">Symetria</string>
 
     <!-- refusals: one short sentence, what is in the way -->
     <string name="edit_refusals_UNKNOWN_TARGET">Tego elementu już nie ma.</string>
@@ -279,6 +280,7 @@
     <string name="edit_refusals_WALLS_WOULD_CROSS">Ściany by się przecięły.</string>
     <string name="edit_refusals_ROOF_WOULD_BREAK">Dach by się nie domknął.</string>
     <string name="edit_refusals_HOLDS_OTHERS">Trzyma się na tym coś innego.</string>
+    <string name="edit_refusals_NOT_ALIKE">Wskaż element tego samego rodzaju.</string>
     <string name="edit_refusals_UNSUPPORTED_SHAPE">Przy tym kształcie tego nie zmienisz.</string>
     <string name="edit_refusals_INVALID_MODEL">Dom by się po tym nie trzymał.</string>
     <string name="edit_refusals_NOTHING_CHANGED">Nic się nie zmieniło.</string>
@@ -348,7 +350,7 @@
     <string name="house_edit_gizmo_local">Strzałki idą wzdłuż skosu i prostopadle do niego.</string>
     <string name="house_edit_gizmo_world">Strzałki idą poziomo i pionowo.</string>
     <string name="house_edit_magnet">Przyciąganie</string>
-    <string name="house_edit_magnet_on">Przyciąganie włączone: uchwyty łapią linie i środki.</string>
+    <string name="house_edit_magnet_on">Przyciąganie włączone: łapie linie, powierzchnie i środki.</string>
     <string name="house_edit_magnet_off">Przyciąganie wyłączone.</string>
     <string name="house_edit_yes">tak</string>
     <string name="house_edit_no">nie</string>
@@ -471,9 +473,17 @@
     <string name="house_edit_add_roofs">Dach</string>
     <string name="house_edit_add_floors">Taras i balkon</string>
     <string name="house_edit_add_posts">Słupy i belki</string>
-    <string name="house_edit_magnet_note">Uchwyty łapią linie i środki</string>
+    <string name="house_edit_magnet_note">Uchwyty łapią linie, powierzchnie i środki</string>
     <string name="house_edit_gizmo_along">Strzałki wzdłuż skosu</string>
     <string name="house_edit_state_on">włączone</string>
     <string name="house_edit_state_off">wyłączone</string>
     <string name="house_edit_foot">Odchylenie stopy</string>
+    <!-- 1440: a pair that mirrors, the glass put down, the snap in sight -->
+    <string name="house_edit_twin">Dotknij drugiego elementu</string>
+    <string name="house_edit_twin_note">Stanie się lustrzanym odbiciem tego. Potem zmiana jednego zmienia oba.</string>
+    <string name="house_edit_paired">Symetria włączona: zmiana jednego zmienia oba.</string>
+    <string name="house_edit_unpaired">Symetria wyłączona.</string>
+    <string name="house_edit_fold">Zwiń panel</string>
+    <string name="house_edit_unfold">Rozwiń panel</string>
+    <string name="house_edit_snap_short">Przyciągaj</string>
 </resources>

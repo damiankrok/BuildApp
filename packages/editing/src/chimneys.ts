@@ -6,13 +6,11 @@ import { CHIMNEY_CROWN_DEFAULT, rectToPolygon, roofOpeningOutline, stackCorners,
 import type { Addition, EditResult, Values } from './editor.js'
 import { freshId } from './ids.js'
 import { grazes, inTheWay } from './dormers.js'
-import { covers, dropRoofOpenings, recutChimney, rectCentre, topOver } from './roof-carry.js'
+import { covers, dropRoofOpenings, LEAST_OUT_M as LEAST_OUT, recutChimney, rectCentre, topOver } from './roof-carry.js'
 import { clearOnSlope, slopeOver } from './slope.js'
 import { add2, at3, boxLines, dot2, drawn, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, r6, refuse, settle, sub2, unit2, type Finish, type Model, type Snap } from './roof-kit.js'
 
 const FINISHES: readonly Finish[] = ['BRICK', 'RENDER', 'STONE', 'CONCRETE', 'METAL']
-/** The least a stack stands out of the roof beside it. */
-const LEAST_OUT = 0.3
 
 const rectOf = (x: number, z: number, w: number, d: number): PlanRect => ({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 })
 

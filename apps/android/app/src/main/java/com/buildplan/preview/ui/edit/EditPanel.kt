@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -120,6 +122,8 @@ internal object EditFrame {
     val sideWidth = 372.dp
     /** The glass with an element in hand, upright. */
     val height = 312.dp
+    /** The glass put down: its words and the pull over them. */
+    val down = 84.dp
     /** The glass over an open storey: the thing in hand and what is changed most of it. */
     val low = 200.dp
     const val MOST = 0.42f
@@ -180,6 +184,7 @@ internal fun BoxScope.EditGlass(
         verticalArrangement = Arrangement.spacedBy(Space.s),
     ) {
         SaidLine(session)
+        if (ready && !session.painting) Beside(session)
         GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = if (session.flat) Palette.GlassOpaque else Palette.GlassNight, depth = Depth.panel, liquid = !session.flat, bright = !session.flat && LocalSceneBright.current, reading = true) {
             Box(Modifier.heightIn(max = tallest).layout { words, room2 ->
                 val p = words.measure(room2)
@@ -193,16 +198,17 @@ internal fun BoxScope.EditGlass(
     }
 }
 
-private enum class PageKind { PULL, SHEET, ADD, PLACE, KEYS, COLOUR, OPTION, GOES, PART, SHAPES, CHANGES }
+private enum class PageKind { PULL, SHEET, ADD, PLACE, TWIN, KEYS, COLOUR, OPTION, GOES, PART, SHAPES, CHANGES }
 
 @Composable
 private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, names: Map<String, String>, onName: (String) -> Unit, onDone: () -> Unit, onAgain: () -> Unit, onMiddle: () -> Unit) {
     val motion = LocalMotionPolicy.current
     val page = session.page
-    val kind = if (session.hold != null) PageKind.PULL else when (page) {
+    val kind = if (session.hold != null && !session.low) PageKind.PULL else when (page) {
         EditPage.Sheet -> PageKind.SHEET
         is EditPage.Add -> PageKind.ADD
         is EditPage.Place -> PageKind.PLACE
+        EditPage.Twin -> PageKind.TWIN
         is EditPage.Keys -> PageKind.KEYS
         is EditPage.Colour -> PageKind.COLOUR
         is EditPage.Option -> PageKind.OPTION
@@ -219,6 +225,7 @@ private fun EditPages(session: EditSession, scene: ModelScene, ready: Boolean, n
             k == PageKind.PULL -> PullLine(session)
             p is EditPage.Add -> AddPage(session, p)
             p is EditPage.Place -> PlacePage(session, p, onMiddle)
+            p == EditPage.Twin -> TwinPage(session)
             p is EditPage.Keys -> KeysPage(session, p)
             p is EditPage.Colour -> ColourPage(session, p.param)
             p is EditPage.Option -> OptionPage(session, p.param, scene)
@@ -256,10 +263,18 @@ private fun PullLine(session: EditSession) {
 private fun SheetPage(session: EditSession, scene: ModelScene, ready: Boolean, onName: (String) -> Unit, onDone: () -> Unit, onAgain: () -> Unit) {
     val motion = LocalMotionPolicy.current
     // The engine measures for a moment before the rows come: the glass grows to them, it does not jump.
-    Column(Modifier.fillMaxWidth().animateContentSize(motion.reframe()).padding(top = 6.dp, bottom = 6.dp)) {
+    val status = session.status
+    val can = ready && !session.painting
+    Column(Modifier.fillMaxWidth().then(if (can) Modifier.folding(session::fold) else Modifier).animateContentSize(motion.reframe()).padding(top = if (can) 0.dp else 6.dp, bottom = 6.dp)) {
         val id = session.chosen
         val sheet = session.sheet?.takeIf { it.target == id }
-        val status = session.status
+        if (can) Pull(session)
+        if (can && session.low) {
+            // While the next thing is being measured the words of the last one keep their place.
+            if (id != null) session.sheet?.takeIf { session.tabs.isNotEmpty() }?.let { TabRow(session, it) } ?: Spacer(Modifier.height(Sizes.touch + Space.s))
+            else Foot(session, true, onDone)
+            return@Column
+        }
         if (status is EditorStatus.Unavailable) Trouble(status.reason, onAgain)
         else if (id == null) Nothing(session, scene, ready)
         else {
@@ -334,7 +349,7 @@ private fun ThingHead(session: EditSession, scene: ModelScene, sheet: EditSheet?
     val hostName = host?.let { thingWord(it, null, scene) }
     val step = hostName?.let { stringResource(R.string.house_edit_host, it, name) }
     val actions = sheet?.actions.orEmpty().filter { it.code in EditWords.actions }.sortedBy { ORDER.indexOf(it.code) }
-    val brief = LocalDensity.current.fontScale > 1.15f || actions.size > 3
+    val brief = LocalDensity.current.fontScale > 1.15f || actions.size > 4
     val unpick = stringResource(R.string.house_edit_unpick)
     val levels = remember(scene) { scene.levels.map { it.id }.toSet() }
     Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -356,13 +371,14 @@ private fun ThingHead(session: EditSession, scene: ModelScene, sheet: EditSheet?
         }
         if (sheet?.kind == "ROOM") Tool(EditIcons.pencil, stringResource(R.string.house_edit_name), brief) { onName(id) }
         for (a in actions) key(a.code) {
-            Tool(when (a.code) { "REMOVE" -> GardenIcons.bin; "DUPLICATE" -> GardenIcons.copy; "SPLIT" -> EditIcons.split; "PART" -> EditIcons.part; else -> EditIcons.mirror }, stringResource(EditWords.actions.getValue(a.code)), brief) {
+            Tool(when (a.code) { "REMOVE" -> GardenIcons.bin; "DUPLICATE" -> GardenIcons.copy; "SPLIT" -> EditIcons.split; "PART" -> EditIcons.part; "PAIR" -> EditIcons.twin; else -> EditIcons.mirror }, stringResource(EditWords.actions.getValue(a.code)), brief, on = a.code == "PAIR" && sheet?.twin != null) {
                 when (a.code) {
                     "REMOVE" -> session.remove { ids -> ids.filter { it !in levels && scene.objectById(it)?.kind !in HOLES && it !in session.hosts } }
                     "DUPLICATE" -> session.duplicate()
                     "SPLIT" -> session.split()
                     "PART" -> session.shapes()
                     "MIRROR" -> session.mirror()
+                    "PAIR" -> session.twin()
                 }
             }
         }
@@ -370,11 +386,11 @@ private fun ThingHead(session: EditSession, scene: ModelScene, sheet: EditSheet?
 }
 
 @Composable
-private fun Tool(icon: ImageVector, label: String, brief: Boolean, action: () -> Unit) {
-    Column(Modifier.width(if (brief) Sizes.touch else 54.dp).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = label, onClick = action)
+private fun Tool(icon: ImageVector, label: String, brief: Boolean, on: Boolean = false, action: () -> Unit) {
+    Column(Modifier.width(if (brief) Sizes.touch else 54.dp).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) glassWash() else androidx.compose.ui.graphics.Color.Transparent).clickable(role = Role.Button, onClickLabel = label, onClick = action)
         .then(if (brief) Modifier.semantics { contentDescription = label } else Modifier), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(icon, null, Modifier.size(23.dp), tint = glassInk())
-        if (!brief) Text(label, color = glassInk(), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(icon, null, Modifier.size(23.dp), tint = if (on) glassAccent() else glassInk())
+        if (!brief) Text(label, color = if (on) glassAccent() else glassInk(), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -432,14 +448,54 @@ private fun FootIcon(icon: ImageVector, label: String, enabled: Boolean, action:
     }
 }
 
-/** "Przyciąganie": on it is lit and whole, off it is struck through. */
+/** What is wanted beside the house whatever the glass shows: a way back while it is down, and whether things snap. */
 @Composable
-internal fun MagnetSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
-    val label = stringResource(R.string.house_edit_magnet)
-    Box(Modifier.size(Sizes.touch).clip(CircleShape).toggleable(on, role = Role.Switch, onValueChange = onChange).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(38.dp).background(if (on) glassWash() else androidx.compose.ui.graphics.Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(if (on) EditIcons.magnet else EditIcons.magnetOff, null, tint = if (on) glassAccent() else glassMuted(), modifier = Modifier.size(23.dp))
+private fun Beside(session: EditSession) {
+    val speak = com.buildplan.preview.ui.LocalTouchSound.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End)) {
+        if (session.low && session.chosen != null && session.canUndo) BesideGlass(session) {
+            FootIcon(EditIcons.undo, stringResource(R.string.house_edit_undo), true) { speak(com.buildplan.preview.ui.Touch.UNDO); session.undo() }
         }
+        BesideGlass(session) { MagnetSwitch(session.magnet) { speak(com.buildplan.preview.ui.Touch.SWITCH); session.attract(it) } }
+    }
+}
+
+@Composable
+private fun BesideGlass(session: EditSession, content: @Composable BoxScope.() -> Unit) =
+    GlassSurface(Modifier, shape = RoundedCornerShape(com.buildplan.preview.ui.Radius.pill), tint = if (session.flat) Palette.GlassOpaque else Palette.GlassNight, liquid = !session.flat, bright = !session.flat && LocalSceneBright.current, content = content)
+
+/** "Przyciągaj": on it is lit and whole, off it is struck through. */
+@Composable
+internal fun MagnetSwitch(on: Boolean, named: Boolean = true, onChange: (Boolean) -> Unit) {
+    val label = stringResource(R.string.house_edit_magnet)
+    Row(Modifier.heightIn(min = Sizes.touch).clip(RoundedCornerShape(com.buildplan.preview.ui.Radius.pill)).background(if (on) glassWash() else androidx.compose.ui.graphics.Color.Transparent)
+        .toggleable(on, role = Role.Switch, onValueChange = onChange).padding(start = 12.dp, end = if (named) 16.dp else 12.dp).semantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Icon(if (on) EditIcons.magnet else EditIcons.magnetOff, null, Modifier.size(22.dp), tint = if (on) glassAccent() else glassMuted())
+        if (named) Text(stringResource(R.string.house_edit_snap_short), Modifier.clearAndSetSemantics { }, color = if (on) glassAccent() else glassMuted(), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    }
+}
+
+/** The glass goes down under a finger drawn down over it, and comes up again. */
+private fun Modifier.folding(onFold: (Boolean) -> Unit): Modifier = pointerInput(onFold) {
+    var gone = 0f
+    detectVerticalDragGestures(onDragStart = { gone = 0f }) { change, by ->
+        change.consume()
+        val before = gone
+        gone += by
+        val far = FOLD_AT.toPx()
+        if (before < far && gone >= far) onFold(true)
+        if (before > -far && gone <= -far) onFold(false)
+    }
+}
+
+/** The bar to draw the glass down or up by; touched, it does the same. */
+@Composable
+private fun Pull(session: EditSession) {
+    val label = stringResource(if (session.low) R.string.house_edit_unfold else R.string.house_edit_fold)
+    Box(Modifier.fillMaxWidth().height(22.dp).clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label) { session.fold(!session.low) }
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(38.dp, 4.dp).background(glassMuted().copy(alpha = 0.55f), CircleShape))
     }
 }
 
@@ -553,6 +609,21 @@ private fun PlacePage(session: EditSession, page: EditPage.Place, onMiddle: () -
     }
 }
 
+/** What is the thing in hand to mirror: the next touch on the house says. */
+@Composable
+private fun TwinPage(session: EditSession) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = Space.m)) {
+        Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+            Text(stringResource(R.string.house_edit_twin), color = glassInk(), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.house_edit_twin_note), color = glassMuted(), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (session.working) Starting()
+        Row(Modifier.fillMaxWidth().padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End)) {
+            QuietButton(stringResource(R.string.house_edit_cancel), { session.back() })
+        }
+    }
+}
+
 @Composable
 private fun GoesPage(session: EditSession, page: EditPage.Goes, scene: ModelScene) {
     val name = thingWord(page.target, session.sheet, scene)
@@ -653,9 +724,12 @@ internal val UNKNOWN = EditDrawing("M10 9L24 4L38 9V26L24 32L10 26ZM10 9L24 14L3
 
 /** An opening is the hole a window leaves: the owner has never heard of it. */
 private val HOLES = setOf("opening", "roofOpening")
-private val ORDER = listOf("PART", "SPLIT", "MIRROR", "DUPLICATE", "REMOVE")
+private val ORDER = listOf("PART", "SPLIT", "PAIR", "MIRROR", "DUPLICATE", "REMOVE")
 private const val WORD_MS = 4_200L
 private const val UNDO_MS = 6_500L
 
 /** The room a glass of [height] has with the fingers on it. */
-internal fun editHeight(window: Dp, above: Boolean = false): Dp = minOf(if (above) EditFrame.low else EditFrame.height, window * EditFrame.MOST)
+internal fun editHeight(window: Dp, above: Boolean = false, down: Boolean = false): Dp = minOf(if (down) EditFrame.down else if (above) EditFrame.low else EditFrame.height, window * EditFrame.MOST)
+
+/** So far a finger goes before the glass is put down or taken up. */
+private val FOLD_AT = 26.dp
