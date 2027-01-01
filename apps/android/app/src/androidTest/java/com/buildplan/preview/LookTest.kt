@@ -459,6 +459,8 @@ class LookTest {
         compose.runOnIdle { session.open(EditTab.SIZE) }
         if (whole) return evidence.capture("72-leg").let { compose.runOnIdle { preview.endHouseEdit() } }
         take("balcony-front-1")
+        // The balcony's top is where the leg stands: its underside is as far down as it is thick.
+        val thick = session.sheet!!.params.first { it.key == "thickness" }.value!!.toString().toDouble()
         done { session.set("corner2Along", JsonPrimitive(-0.6)) }
         look("73-below", 18.0, -4.0, 0.4)
         // Where the foot's middle is on the screen: the finger goes there.
@@ -476,7 +478,7 @@ class LookTest {
         val grip = session.grips.lastOrNull { it.kind == com.buildplan.preview.ui.edit.Grip.Kind.FACE }
         android.util.Log.i("LookTest", "foot: ${session.sheet?.target} face ${session.face?.point} ${session.face?.normal} by ${grip?.handle?.key} at $x,$y")
         evidence.capture("73-foot-taken")
-        val down = session.sheet!!.handles.first { it.key == "under" }.axes[0].guides.filter { it.value > 0.05 && it.code == "SLAB_EDGE" }.maxBy { it.value }.value
+        val down = session.sheet!!.handles.first { it.key == "under" }.axes[0].guides.minBy { kotlin.math.abs(it.value - thick) }.value
         done { session.set("offsetBottom", JsonPrimitive(down)) }
         android.util.Log.i("LookTest", "foot down by $down: face ${session.face?.point}")
         evidence.capture("74-foot-down")
