@@ -45,3 +45,17 @@ Komin trzyma wysokość ponad dachem wokół siebie: po zmianie kąta, przesuni�
 - Trawa: ziemia czyta dwie próbki gotowej mapy zamiast około pięciu szumów na piksel, źdźbła zamiast trzech szumów na wierzchołek.
 - W spoczynku edycja nie przelicza już położenia okienek z liczbami co klatkę.
 - Liczby są z komputera. Na telefonie nie były mierzone.
+
+## Ściany w trakcie budowy
+
+- Na etapach budowy, gdy elewacja jest skończona, a wnętrze surowe, na styku ścian było widać cienkie, przerywane jasne kreski.
+  Ściany stykają się na tej samej linii, ale mają na niej inne wierzchołki; przez szczelinę cieńszą niż piksel widać było surowe czoło sąsiedniej ściany.
+- Czoło ściany zewnętrznej dostaje teraz to samo wykończenie co elewacja (`masonry.mat`). Gotowy dom tych kresek nie miał.
+
+## Sprawdzenia
+
+- Silnik edycji: 396 testów zielonych, 9 pominiętych. Geometria i model: 217. Sceny domów na telefon: bez zmian co do bajtu. Typy: bez błędów.
+- Aplikacja: 167 klas, 1403 testy, 0 błędów, 3 pominięte. Lint: 0 błędów, 83 ostrzeżenia (w 1439 były 82).
+- Architektura: 339 zielonych i ta sama lista 19 znanych porażek co w 1439.
+- Emulator: trawa z bliska i z góry, panel rozwinięty i zwinięty, przycisk „Przyciągaj”, wybór drugiego elementu, zmiana szerokości przy włączonej symetrii.
+- Nie sprawdzono na fizycznym telefonie.

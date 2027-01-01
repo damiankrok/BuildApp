@@ -145,7 +145,8 @@ fragment {
                 code = 0.0;
                 if (materialParams.bond.w > 0.5 && materialParams.outside > 0.5) code = materialParams.outside < 1.5 ? 6.0 : 4.0;
             }
-            else if (code < -0.5) code = materialParams.outside < 0.5 ? 0.0 : materialParams.outside < 1.5 ? 6.0 : 4.0;
+            // The end of an outer wall stands against the next one and shows through the hairline where they meet: it goes with the facade.
+            else if (code < -0.5 || end_ > 0.5 && !reveal && materialParams.bond.w > 0.5 && materialParams.outside > 0.5) code = materialParams.outside < 0.5 ? 0.0 : materialParams.outside < 1.5 ? 6.0 : 4.0;
         } else if (site) code = tool < 5.5 ? 8.0 : 9.0;
         else code = materialParams.outside > 1.5 ? 4.0 : poured && materialParams.outside > 0.5 ? 6.0 : 7.0;
         // The coat goes up unevenly, as it does under a float.
