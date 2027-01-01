@@ -46,11 +46,11 @@ Komin trzyma wysokość ponad dachem wokół siebie: po zmianie kąta, przesuni�
 - W spoczynku edycja nie przelicza już położenia okienek z liczbami co klatkę.
 - Liczby są z komputera. Na telefonie nie były mierzone.
 
-## Ściany w trakcie budowy
+## Otwarte
 
-- Na etapach budowy, gdy elewacja jest skończona, a wnętrze surowe, na styku ścian było widać cienkie, przerywane jasne kreski.
-  Ściany stykają się na tej samej linii, ale mają na niej inne wierzchołki; przez szczelinę cieńszą niż piksel widać było surowe czoło sąsiedniej ściany.
-- Czoło ściany zewnętrznej dostaje teraz to samo wykończenie co elewacja (`masonry.mat`). Gotowy dom tych kresek nie miał.
+- Na etapie budowy z gotową elewacją i surowym wnętrzem widać na ścianie nad garażem i obok bramy cienkie (jeden piksel), przerywane, jasne
+  pionowe kreski. Gotowy dom ich nie ma. Przyczyna nie jest ustalona: pokrycie czoła ściany zewnętrznej wykończeniem elewacji nic nie zmieniło
+  i zostało wycofane. Kolor jest szary, więc to nie spoina między pustakami. Siatka ścian jest szczelna.
 
 ## Sprawdzenia
 
