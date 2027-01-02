@@ -6,12 +6,12 @@ import java.util.Locale
 class DateTimeParseException(message: String) : RuntimeException(message)
 
 /** The letters the app's own patterns use: y M L d E H m s S and quoted words, in Polish and in English. */
-/** The readings here are strict already. */
+/** Only the day is read two ways: a day the month does not have is refused when strict, else it is the month's last. */
 enum class ResolverStyle { STRICT, SMART, LENIENT }
-class DateTimeFormatter private constructor(private val parts: List<Pair<Char, String>>, private val locale: Locale, private val zone: java.time.ZoneId? = null) {
-    fun withResolverStyle(s: ResolverStyle) = this
-    fun withZone(z: java.time.ZoneId) = DateTimeFormatter(parts, locale, z)
-    fun withLocale(l: Locale) = DateTimeFormatter(parts, l, zone)
+class DateTimeFormatter private constructor(private val parts: List<Pair<Char, String>>, private val locale: Locale, private val zone: java.time.ZoneId? = null, private val strict: Boolean = false) {
+    fun withResolverStyle(s: ResolverStyle) = DateTimeFormatter(parts, locale, zone, s == ResolverStyle.STRICT)
+    fun withZone(z: java.time.ZoneId) = DateTimeFormatter(parts, locale, z, strict)
+    fun withLocale(l: Locale) = DateTimeFormatter(parts, l, zone, strict)
     fun format(i: java.time.Instant): String = format(i.atZone(zone ?: java.time.ZoneOffset.UTC))
     fun format(v: Fields): String = parts.joinToString("") { (c, t) ->
         val n = t.length; val pl = locale.language == "pl"
@@ -42,6 +42,8 @@ class DateTimeFormatter private constructor(private val parts: List<Pair<Char, S
             out[if (c == 'u') 'y' else c] = text.substring(at, end).toIntOrNull() ?: bad(); at = end
         }
         if (at != text.length) bad()
+        val y = out['y']; val m = out['M']; val d = out['d']
+        if (!strict && y != null && m != null && d != null && m in 1..12 && d in 29..31) out['d'] = minOf(d, java.time.LocalDate.of(y, m, 1).lengthOfMonth())
         return out
     }
 

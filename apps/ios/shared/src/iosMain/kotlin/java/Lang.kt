@@ -43,7 +43,7 @@ object Math {
     fun multiplyExact(a: Long, b: Long): Long { val r = a * b; if (a != 0L && (r / a != b || a == -1L && b == Long.MIN_VALUE)) throw ArithmeticException("long overflow"); return r }
     fun scalb(a: kotlin.Float, n: Int): kotlin.Float = (a * 2.0.pow(n)).toFloat()
     fun round(a: Double): Long = kotlin.math.floor(a + 0.5).toLong()
-    fun round(a: kotlin.Float): Int = kotlin.math.floor(a + 0.5f).toInt()
+    fun round(a: kotlin.Float): Int = kotlin.math.floor(a.toDouble() + 0.5).toInt()
 }
 
 object System {
