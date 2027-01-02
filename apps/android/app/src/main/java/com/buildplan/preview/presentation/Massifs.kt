@@ -64,7 +64,7 @@ internal object Massifs {
     @Volatile private var made: Group? = null
     /** Let the arrays go once they are packed. */
     fun release() { made = null }
-    val all: Group @Synchronized get() = made ?: build().also { made = it }
+    val all: Group get() = synchronized(this) { made ?: build().also { made = it } }
 
     private fun build(): Group {
         val single = sites.filter { it.kind == Kind.NEAR }

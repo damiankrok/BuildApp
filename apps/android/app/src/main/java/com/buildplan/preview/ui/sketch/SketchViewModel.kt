@@ -95,7 +95,7 @@ class SketchViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun fresh() = SketchDraft(id = "szkic-" + java.lang.Long.toString(System.currentTimeMillis(), 36))
+    private fun fresh() = SketchDraft(id = "szkic-" + System.currentTimeMillis().toString(36))
 
     /** [next] in place of the draft. [step]: the owner can go back to what was before it; a drag is one step. */
     fun set(next: SketchDraft, step: Boolean = true) {

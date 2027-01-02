@@ -154,7 +154,7 @@ internal object CloudSea {
 
     @Volatile private var made: Deck? = null
     @Volatile private var tops: FloatArray? = null
-    @Synchronized private fun deck(): Deck = made ?: heap().also { made = it; tops = it.tops }
+    private fun deck(): Deck = synchronized(this) { made ?: heap().also { made = it; tops = it.tops } }
 
     val clouds: WorldMesh get() = deck().mesh
     /** Where each of the [SLICES] of the turn begins in the indices. */

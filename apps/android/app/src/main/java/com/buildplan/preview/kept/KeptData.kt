@@ -101,7 +101,7 @@ class KeptData(private val root: File) {
             // a name that is no text, or a list that is no list
             KeptRead.NotOurs
         } catch (e: IOException) {
-            if (root.usableSpace < SPARE) KeptRead.Full else KeptRead.Failed(e.message ?: e.javaClass.simpleName)
+            if (root.usableSpace < SPARE) KeptRead.Full else KeptRead.Failed(e.message ?: e.toString())
         }
         if (result is KeptRead.Ready) checked.writeText(JSON.encodeToString(KeptManifest.serializer(), result.manifest)) else waiting.deleteRecursively()
         return result

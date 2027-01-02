@@ -1,0 +1,15 @@
+# Files of the app that are Android through and through. The iPhone has its own in shared/src/iosMain, or needs none.
+com/buildplan/preview/MainActivity.kt
+com/buildplan/preview/edit/NodeEngine.kt
+com/buildplan/preview/edit/HouseEditorService.kt
+com/buildplan/preview/analyzer/local/NodeProcessService.kt
+com/buildplan/preview/analyzer/local/NodeRuntime.kt
+com/buildplan/preview/analyzer/local/LocalRuntimeHost.kt
+com/buildplan/preview/analyzer/local/LocalAnalyzerService.kt
+com/buildplan/preview/care/CareJob.kt
+com/buildplan/preview/photos/PhotoFileProvider.kt
+com/buildplan/preview/render/FilamentCanvas.kt
+com/buildplan/preview/ui/LiquidGlass.kt
+com/buildplan/preview/ui/HouseBackdrop.kt
+com/buildplan/preview/ui/LookFade.kt
+com/buildplan/preview/sound/AppSound.kt

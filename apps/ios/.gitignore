@@ -1,0 +1,6 @@
+build/
+.gradle/
+.kotlin/
+app/Filament/
+app/Package/
+app/BuildPlan.xcodeproj/

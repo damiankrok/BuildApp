@@ -495,9 +495,7 @@ private class PadArt(
     val offer = body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium)
 
     private val known = HashMap<String, TextLayoutResult>(96)
-    private val offers = object : LinkedHashMap<String, TextLayoutResult>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TextLayoutResult>?) = size > 40
-    }
+    private val offers = android.util.LruCache<String, TextLayoutResult>(40)
 
     fun of(key: PadKey, upper: Boolean): TextLayoutResult? = when (key.role) {
         KeyRole.LETTER -> letter(if (upper) key.text.uppercase(PRODUCT_LOCALE) else key.text)
@@ -513,10 +511,9 @@ private class PadArt(
     fun letter(text: String) = known.getOrPut(text) { measurer.measure(text, letter, maxLines = 1) }
 
     /** One line of the strip, cut with an ellipsis at [width]. */
-    fun offer(text: String, width: Int = Int.MAX_VALUE): TextLayoutResult = offers.getOrPut("$width $text") {
-        measurer.measure(text, offer, overflow = TextOverflow.Ellipsis, maxLines = 1,
-            constraints = if (width == Int.MAX_VALUE) Constraints() else Constraints(maxWidth = width.coerceAtLeast(1)))
-    }
+    fun offer(text: String, width: Int = Int.MAX_VALUE): TextLayoutResult = offers["$width $text"]
+        ?: measurer.measure(text, offer, overflow = TextOverflow.Ellipsis, maxLines = 1,
+            constraints = if (width == Int.MAX_VALUE) Constraints() else Constraints(maxWidth = width.coerceAtLeast(1))).also { offers.put("$width $text", it) }
 
     private fun path(build: Path.() -> Unit) = Path().apply(build)
     private fun Path.at(x: Float, y: Float) = moveTo(x * dp, y * dp)

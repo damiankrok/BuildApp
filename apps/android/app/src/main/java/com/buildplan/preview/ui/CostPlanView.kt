@@ -189,8 +189,7 @@ internal object PlanGeometry {
     private val cache = java.util.WeakHashMap<StoreyPlan, Map<Map<String, String>, StoreyPaths>>()
 
     /** The paths if they are made already, else null (the plan draws once [of] has made them). */
-    @Synchronized
-    fun cached(storey: StoreyPlan, names: Map<String, String>): StoreyPaths? = cache[storey]?.get(names)
+    fun cached(storey: StoreyPlan, names: Map<String, String>): StoreyPaths? = synchronized(this) { cache[storey]?.get(names) }
 
     /** The paths, made now if need be (call it off the main thread). */
     fun of(storey: StoreyPlan, names: Map<String, String>): StoreyPaths {
