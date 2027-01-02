@@ -21,6 +21,7 @@ targets:
     sources:
       - path: Sources
       - path: Assets.xcassets
+      - path: PrivacyInfo.xcprivacy
       - { path: Package/assets, type: folder, buildPhase: resources, optional: true }
       - { path: Package/engine, type: folder, buildPhase: resources, optional: true }
     settings:

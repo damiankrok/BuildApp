@@ -1,11 +1,15 @@
+@file:OptIn(ExperimentalObjCName::class)
 package com.buildplan.ios
 
+import kotlin.experimental.ExperimentalObjCName
+import kotlin.native.ObjCName
 import kotlinx.cinterop.COpaquePointer
 
 /**
  * What the iPhone app asks of Filament, in numbers and pointers alone: `app/Sources/FilamentGpu.mm` answers it in C++.
  * The classes the renderer knows from Android (`filament/Filament.kt`) stand on this. Memory is read before a call returns.
  */
+@ObjCName("SharedGpu", exact = true)
 interface Gpu {
     fun engine(): Long
     fun flush(engine: Long, wait: Boolean)
@@ -84,7 +88,9 @@ interface Gpu {
     fun together(engine: Long, open: Boolean)
 }
 
+@ObjCName("SharedPicked", exact = true)
 interface Picked { fun heard(entity: Int, depth: Float, x: Float, y: Float, z: Float) }
+@ObjCName("SharedDone", exact = true)
 interface Done { fun done() }
 
 object Thing { const val ENGINE = 0; const val RENDERER = 1; const val SCENE = 2; const val VIEW = 3; const val SWAP_CHAIN = 4; const val MATERIAL = 5; const val INSTANCE = 6; const val VERTICES = 7; const val INDICES = 8; const val TEXTURE = 9; const val SKYBOX = 10; const val AMBIENT = 11; const val GRADING = 12; const val CAMERA = 13 }

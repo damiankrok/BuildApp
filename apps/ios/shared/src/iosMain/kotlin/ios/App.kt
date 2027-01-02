@@ -22,7 +22,12 @@ import platform.Foundation.create
 import platform.posix.memcpy
 
 /** What `MainActivity` is on Android. */
-fun buildPlan(graphics: Gpu): platform.UIKit.UIViewController {
+@OptIn(kotlin.experimental.ExperimentalObjCName::class)
+@kotlin.native.ObjCName("SharedApp", exact = true)
+object Start {
+    fun make(graphics: Gpu): platform.UIKit.UIViewController = buildPlan(graphics)
+}
+private fun buildPlan(graphics: Gpu): platform.UIKit.UIViewController {
     gpu = graphics
     val app = android.content.Context.one
     Phone.learnNotes()

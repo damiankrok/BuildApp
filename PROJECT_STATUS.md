@@ -12,6 +12,8 @@
 
 ## Current summary (read first)
 
+- **iPhone, w toku**. `apps/ios`: ten sam kod aplikacji kompiluje się dla iOS, dom rysuje Filament przez Metal, silnik edycji działa w ukrytej
+  stronie. Całej aplikacji jeszcze nie zbudowano ani nie uruchomiono, bo potrzebny jest Mac. Opis i stan: `docs/IOS.md`.
 - **Android 1442**. Edycja otwiera się na całym domu, od zewnątrz; „Z góry” zostaje jako wybór, który aplikacja pamięta, a element
   przytrzymany na domu zawsze edytuje się tam, gdzie go widać. Chodnik wychodzi na wprost drzwi także wtedy, gdy po edycji rama albo
   inna część domu sięga dalej niż taras, jeśli nic nie stoi mu na drodze.

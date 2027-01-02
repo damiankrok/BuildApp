@@ -11,7 +11,7 @@
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     // Made once for the life of the app: a window that comes back shows the same house.
     static UIViewController *app;
-    if (!app) app = [SharedAppKt buildPlanGraphics:[FilamentGpu new]];
+    if (!app) app = [SharedApp.shared makeGraphics:[FilamentGpu new]];
     self.window.rootViewController = app;
     [self.window makeKeyAndVisible];
 }
