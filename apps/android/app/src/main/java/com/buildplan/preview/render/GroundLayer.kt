@@ -37,6 +37,7 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
     private val near: Material = load("materials/blades.filamat")
     private val edge: Material = load("materials/fringe.filamat")
     private val whole: Material = load("materials/meadow.filamat")
+    val materials get() = listOf(lawn, near, edge, whole)
 
     private val tiled = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT).also { it.anisotropy = 4f }
     private val plain = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
@@ -110,16 +111,29 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
     /** The mower is out at [clockMs] of the house's clock, or there is none (null). True when a frame is needed. */
     fun mow(clockMs: Long?): Boolean {
         val route = garden?.scenery?.mower?.route.takeIf { clockMs != null }
-        if (grass <= 0f || mownMs != Long.MIN_VALUE && route === mownBy && (route == null || (clockMs ?: 0L) - mownMs in 0 until MOW_MS)) return false
-        mownBy = route
-        mownMs = clockMs ?: 0L
-        val into = swath[swathAt++ % swath.size]
-        if (route == null) for (i in 0 until into.capacity()) into.put(i, -1) else route.cut(mownMs, into)
+        if (grass <= 0f) return false
+        if (row >= MowerRoute.CUT || route !== mownBy) {
+            if (mownMs != Long.MIN_VALUE && route === mownBy && (route == null || (clockMs ?: 0L) - mownMs in 0 until MOW_MS)) return false
+            mownBy = route
+            mownMs = clockMs ?: 0L
+            swathAt++
+            row = 0
+        }
+        // A strip of the picture a frame: all of it at once, four times a second, was a frame late each time (OWNER, 1443).
+        val into = swath[swathAt % swath.size]
+        if (route == null) { into.duplicate().apply { rewind() }.put(GROWN); row = MowerRoute.CUT }
+        else { route.cut(mownMs, into, row * MowerRoute.CUT, (row + MOW_ROWS) * MowerRoute.CUT); row += MOW_ROWS }
+        if (row < MowerRoute.CUT) return false
         mown.setImage(engine, 0, Texture.PixelBufferDescriptor(into.duplicate().apply { rewind() }, Texture.Format.R, Texture.Type.UBYTE, 1))
         return true
     }
 
-    init { for (i in listOf(whole.defaultInstance, wholePaint)) i.setParameter("mown", mown, plain) }
+    private var row = MowerRoute.CUT
+
+    init {
+        mown.setImage(engine, 0, Texture.PixelBufferDescriptor(ByteBuffer.allocateDirect(GROWN.size).put(GROWN).apply { rewind() }, Texture.Format.R, Texture.Type.UBYTE, 1))
+        for (i in listOf(whole.defaultInstance, wholePaint)) i.setParameter("mown", mown, plain)
+    }
 
     private fun heights(size: Int, metres: FloatArray): Texture = Texture.Builder().width(size).height(size).levels(1).sampler(Texture.Sampler.SAMPLER_2D)
         .format(Texture.InternalFormat.R16F).build(engine).also {
@@ -414,6 +428,8 @@ internal class GroundLayer(private val engine: Engine, private val scene: Scene,
         /** The lawn itself goes over into the painted one from [FADE_M] on, and is all paint at [FAR_M]. */
         const val FADE_M = 46f
         private const val MOW_MS = 250L
+        private const val MOW_ROWS = MowerRoute.CUT / 8
+        private val GROWN = ByteArray(MowerRoute.CUT * MowerRoute.CUT) { -1 }
         const val FAR_M = 66f
         /** Texels of the heights along one side of the plot. */
         const val LIE = 160

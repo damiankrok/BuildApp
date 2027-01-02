@@ -77,6 +77,12 @@ object Entrance {
     fun warmedUp(framesDrawn: Int, lastFrameMs: Long, waitedMs: Long): Boolean =
         waitedMs >= WARM_MAX_MS || (framesDrawn >= WARM_FRAMES && lastFrameMs in 1..STEADY_FRAME_MS)
 
+    /**
+     * The zones of the [rooms] are a tint a fifth opaque: laid on fresh concrete in full view they read as a half-clear
+     * layer flickering over it (OWNER, 1443). They come with the last stage, when the house is covered.
+     */
+    fun zonesLast(steps: List<Set<String>>, rooms: Set<String>): List<Set<String>> = steps.mapIndexed { i, s -> if (i == steps.lastIndex) s else s - rooms }
+
     /** Over how long a stage of [count] elements spreads their starts. */
     fun spreadMs(count: Int): Long = if (count <= 1) 0L else minOf((count - 1) * ELEMENT_GAP_MS, STAGE_SPREAD_MAX_MS)
 
@@ -231,20 +237,26 @@ object AmbientOpenings {
 
 /**
  * Where an object's renderables stand for a moment, about its own box: raised by [dy], carried by [dx] and [dz], pushed [slide] metres out from
- * the middle of the house, scaled, grown from its foot — and lit from within by [glow] (0 none … 1 full), the shimmer
- * of a thing just appearing.
+ * the middle of the house, scaled, grown from its foot, with [left] of its way still to go (1 … 0 in its place).
+ * Nothing lights up on its way: over a whole slab or floor the light read as a veil laid on it (OWNER, 1443).
  */
-data class Lift(val dy: Float = 0f, val scale: Float = 1f, val growY: Float = 1f, val slide: Float = 0f, val glow: Float = 0f, val dx: Float = 0f, val dz: Float = 0f, val stretch: Stretch? = null) {
-    val atRest: Boolean get() = stretch == null && dy == 0f && dx == 0f && dz == 0f && scale == 1f && growY == 1f && slide == 0f && glow == 0f
+data class Lift(val dy: Float = 0f, val scale: Float = 1f, val growY: Float = 1f, val slide: Float = 0f, val left: Float = 0f, val dx: Float = 0f, val dz: Float = 0f, val stretch: Stretch? = null) {
+    val atRest: Boolean get() = stretch == null && dy == 0f && dx == 0f && dz == 0f && scale == 1f && growY == 1f && slide == 0f && left == 0f
 
-    /** Away from its place (not a touch's small swell or a fading glow): its edges wait until it arrives. */
+    /** Away from its place (not a touch's small swell): its edges wait until it arrives. */
     val away: Boolean get() = stretch != null || dy != 0f || dx != 0f || dz != 0f || slide != 0f || growY < 0.999f || scale < 0.97f
 }
 
 /** How an object comes into view, or answers a touch. */
 enum class LiftKind(val durationMs: Long) {
-    /** What lies on the ground — a slab, a terrace: it rises out of the ground and settles. */
+    /** What lies — a slab on its boards, a balcony: it rises to its height. */
     RISE(620L),
+
+    /**
+     * What lies in the ground — the slab, a terrace: it runs out from its middle to its edges, as thick as it will be.
+     * Raised through uneven earth it showed in patches, which read as flickering (OWNER, 1443).
+     */
+    SPREAD(620L),
 
     /** What stands — a wall, a stair, a chimney: it is brought in from outside and above, set down, and settles. */
     PLACE(680L),
@@ -300,6 +312,10 @@ object ObjectLift {
         else -> LiftKind.PLACE
     }
 
+    /** [kindOf] for an object standing in [bounds] where the earth is at [ground]. */
+    fun kindOf(parts: Collection<GeometryPart>, bounds: Bounds, ground: Double): LiftKind =
+        kindOf(parts).let { if (it == LiftKind.RISE && bounds.min.y < ground + 0.01) LiftKind.SPREAD else it }
+
     /** A landing: 1 at the start, 0 at rest, touching down at 62 % of the way and rebounding 9 % once. */
     internal fun landing(k: Float): Float {
         val touch = 0.62f
@@ -332,16 +348,16 @@ object ObjectLift {
         if (elapsedMs < 0 && kind != LiftKind.PULSE) return Lift(scale = Entrance.SPECK)
         val k = (max(elapsedMs, 0L).toFloat() / kind.durationMs).coerceIn(0f, 1f)
         val out = 1f - (1f - k) * (1f - k) * (1f - k)
-        // the glow of appearing: full as it starts, gone by the time it has settled
-        val glow = (1f - k) * (1f - k)
+        val left = 1f - k
         // it grows to its size in the first fifth of its way: it appears, it is not switched on
         val arrive = (k / 0.2f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
         return when (kind) {
-            LiftKind.RISE -> Lift(growY = (0.04f + 0.96f * out) * (1f + 0.06f * sin(PI.toFloat() * k) * (1f - k)), glow = glow)
-            LiftKind.PLACE -> Lift(dy = PLACE_FROM_M * landing(k), slide = SLIDE_FROM_M * (1f - out), scale = 0.55f + 0.45f * arrive, growY = squash(k), glow = glow)
-            LiftKind.DROP -> Lift(dy = DROP_FROM_M * landing(k), scale = 0.8f + 0.2f * arrive, growY = squash(k), glow = glow)
+            LiftKind.RISE -> Lift(growY = 0.04f + 0.96f * out, left = left)
+            LiftKind.SPREAD -> (0.02f + 0.98f * out).let { Lift(scale = it, growY = 1f / it, left = left) }
+            LiftKind.PLACE -> Lift(dy = PLACE_FROM_M * landing(k), slide = SLIDE_FROM_M * (1f - out), scale = 0.55f + 0.45f * arrive, growY = squash(k), left = left)
+            LiftKind.DROP -> Lift(dy = DROP_FROM_M * landing(k), scale = 0.8f + 0.2f * arrive, growY = squash(k), left = left)
             // past its size and back: a little spring as it seats
-            LiftKind.POP -> Lift(scale = (0.3f + 0.7f * out) * (1f + 0.09f * sin(PI.toFloat() * k) * (1f - k)), glow = glow)
+            LiftKind.POP -> Lift(scale = (0.3f + 0.7f * out) * (1f + 0.09f * sin(PI.toFloat() * k) * (1f - k)), left = left)
             LiftKind.PULSE -> Lift(scale = 1f + PULSE_SCALE * sin(PI.toFloat() * k))
             LiftKind.SPECK -> Lift(scale = Entrance.SPECK)
         }
@@ -366,9 +382,6 @@ object ObjectLift {
         return lift.stretch?.after(m) ?: m
     }
 
-    /** The glow of a thing just appearing, as the emissive the renderer adds: a warm white. */
-    val GLOW = floatArrayOf(1.0f, 0.86f, 0.62f)
-    const val GLOW_STRENGTH = 2.6f
 
     val IDENTITY: FloatArray = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
 }

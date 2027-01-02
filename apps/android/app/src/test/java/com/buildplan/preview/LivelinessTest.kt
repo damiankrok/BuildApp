@@ -15,6 +15,7 @@ import com.buildplan.preview.render.GlassOrder
 import com.buildplan.preview.progress.ConstructionStageKey
 import com.buildplan.preview.progress.ConstructionView
 import com.buildplan.preview.progress.StageProjection
+import com.buildplan.preview.progress.StageSemanticRules
 import com.buildplan.preview.scene.GeometryPart
 import com.buildplan.preview.ui.StartLook
 import org.junit.Assert.assertArrayEquals
@@ -86,6 +87,19 @@ class LivelinessTest {
         assertTrue(roofs.isNotEmpty())
         assertTrue(roofs.none { it in steps.first() })
         assertTrue(steps.last().containsAll(roofs))
+    }
+
+    /** OWNER (1443): "jakby się nakładała półprzeźroczysta warstwa": the tint of a room is not laid on fresh concrete. */
+    @Test
+    fun `the zones of the rooms come when the house is covered`() {
+        val projection = StageProjection(scene)
+        val rooms = scene.objects.filter { it.kind == "room" }.mapTo(HashSet()) { it.id }
+        val steps = ConstructionStageKey.entries.filter { projection.hasGeometry(it) }.mapNotNull { projection.visibleIds(ConstructionView.AtStage(it)) }
+        val shown = Entrance.zonesLast(steps, rooms)
+        assertTrue(rooms.isNotEmpty())
+        assertTrue(shown.dropLast(1).all { s -> s.none { it in rooms } })
+        assertEquals(steps.last(), shown.last())
+        assertEquals(steps.map { it - rooms }, shown.map { it - rooms })
     }
 
     // --- the sway -------------------------------------------------------------
@@ -183,19 +197,29 @@ class LivelinessTest {
             val late = ObjectLift.at(kind, kind.durationMs - 1)!!
             assertTrue(
                 "$kind arrives without a jump: $late",
-                abs(late.dy) < 0.01f && abs(late.slide) < 0.01f && abs(late.scale - 1f) < 0.01f && abs(late.growY - 1f) < 0.01f && late.glow < 0.01f,
+                abs(late.dy) < 0.01f && abs(late.slide) < 0.01f && abs(late.scale - 1f) < 0.01f && abs(late.growY - 1f) < 0.01f && late.left < 0.01f,
             )
         }
+        // OWNER (1443): what lies in the earth is never raised through it: full thickness from the first moment to the last
+        val slab = scene.objects.first { StageSemanticRules.isBaseSlab(it, scene) }
+        val ground = com.buildplan.preview.presentation.Plot.grade(scene)
+        assertEquals(LiftKind.SPREAD, ObjectLift.kindOf(slab.parts.map { it.part }, slab.bounds, ground))
+        for (o in scene.objects.filter { it.kind == "slab" && it.hasGeometry && it.bounds.min.y > ground + 1 }) assertEquals(LiftKind.RISE, ObjectLift.kindOf(o.parts.map { it.part }, o.bounds, ground))
+        for (ms in 0L until LiftKind.SPREAD.durationMs step 20) ObjectLift.matrix(ObjectLift.at(LiftKind.SPREAD, ms)!!, slab.bounds).let { m ->
+            val y = { at: Double -> m[5] * at.toFloat() + m[13] }
+            assertEquals(slab.bounds.min.y.toFloat(), y(slab.bounds.min.y), 1e-3f); assertEquals(slab.bounds.max.y.toFloat(), y(slab.bounds.max.y), 1e-3f)
+            assertTrue(m[0] in 0.019f..1f)
+        }
         // waiting its turn, an arriving object is a speck: drawn, not seen, its edges not yet drawn
-        for (kind in listOf(LiftKind.RISE, LiftKind.PLACE, LiftKind.DROP, LiftKind.POP)) {
+        for (kind in listOf(LiftKind.RISE, LiftKind.SPREAD, LiftKind.PLACE, LiftKind.DROP, LiftKind.POP)) {
             val waiting = ObjectLift.at(kind, -200)!!
             assertEquals(Entrance.SPECK, waiting.scale, 0f)
             assertTrue(waiting.away)
-            assertTrue("$kind appears with a glow", ObjectLift.at(kind, 0)!!.glow > 0.9f)
+            assertTrue("$kind has its whole way to go", ObjectLift.at(kind, 0)!!.left == 1f)
             assertTrue("$kind is away from its place as it starts", ObjectLift.at(kind, 0)!!.away)
         }
         assertEquals("the house warming up is a speck for as long as it takes", Entrance.SPECK, ObjectLift.at(LiftKind.SPECK, 1_000_000L)!!.scale, 0f)
-        // a wall comes from outside and above; a roof from higher still; a slab out of the ground
+        // a wall comes from outside and above; a roof from higher still; a slab onto its boards
         val wall = ObjectLift.at(LiftKind.PLACE, 0)!!
         assertEquals(ObjectLift.SLIDE_FROM_M, wall.slide, 1e-6f)
         assertEquals(ObjectLift.PLACE_FROM_M, wall.dy, 1e-6f)
@@ -217,7 +241,7 @@ class LivelinessTest {
         val swell = ObjectLift.at(LiftKind.PULSE, LiftKind.PULSE.durationMs / 2)!!
         assertEquals("a touch is answered, gently", 1f + ObjectLift.PULSE_SCALE, swell.scale, 1e-4f)
         assertFalse("a touched element keeps its edges", swell.away)
-        assertEquals(0f, swell.glow, 0f)
+        assertEquals(0f, swell.left, 0f)
     }
 
     @Test
@@ -298,9 +322,9 @@ class LivelinessTest {
         assertArrayEquals(floatArrayOf(2.9f, 0f, 2.8f), apply(slid, 2f, 0f, 4f), 1e-5f)
         assertArrayEquals(floatArrayOf(2f, 0f, 4f), apply(ObjectLift.matrix(Lift(slide = 1.5f), box), 2f, 0f, 4f), 1e-5f)
         // a glow alone moves nothing
-        assertArrayEquals(ObjectLift.IDENTITY, ObjectLift.matrix(Lift(glow = 0.7f), box), 0f)
-        assertFalse(Lift(glow = 0.7f).atRest)
-        assertFalse(Lift(glow = 0.7f).away)
+        assertArrayEquals(ObjectLift.IDENTITY, ObjectLift.matrix(Lift(left = 0.7f), box), 0f)
+        assertFalse(Lift(left = 0.7f).atRest)
+        assertFalse(Lift(left = 0.7f).away)
     }
 
     // --- the looks that live --------------------------------------------------

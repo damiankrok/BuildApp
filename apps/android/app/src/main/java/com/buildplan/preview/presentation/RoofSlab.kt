@@ -86,10 +86,10 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
         val z0 = cells.minOf { c -> c.ring.minOf { it.z } }; val z1 = cells.maxOf { c -> c.ring.maxOf { it.z } }
         for (c in cells) {
             fun lay(p: P, up: Double) = Vec3(p.x, low(c, p.x, p.z) + COVER + up, p.z)
-            for (i in 1..((x1 - x0) / NET).toInt()) c.across(x0 + i * NET, alongZ = true)?.let { (p, q) -> b.piece(SPAN * 0.5 * i * NET / (x1 - x0)) { bar(lay(p, 0.0), lay(q, 0.0), BAR) } }
-            for (i in 1..((z1 - z0) / NET).toInt()) c.across(z0 + i * NET, alongZ = false)?.let { (p, q) -> b.piece(SPAN * (0.5 + 0.5 * i * NET / (z1 - z0))) { bar(lay(p, BAR), lay(q, BAR), BAR) } }
+            for (i in 1..((x1 - x0) / NET).toInt()) c.across(x0 + i * NET, alongZ = true)?.let { (p, q) -> b.bar(lay(p, 0.0), lay(q, 0.0), BAR) }
+            for (i in 1..((z1 - z0) / NET).toInt()) c.across(z0 + i * NET, alongZ = false)?.let { (p, q) -> b.bar(lay(p, BAR), lay(q, BAR), BAR) }
         }
-    }.build()!!
+    }.whole().build()!!
 
     /** Steel props from the floor to the boards, in rows; none where the slab comes down near the floor. */
     fun props(): BuildSite.Mesh? = BuildSite.Builder().also { b ->
@@ -138,8 +138,8 @@ internal class RoofSlab private constructor(private val cells: List<Cell>, val f
         /** The concrete ends this far behind the face of the wall it lies on: render covers it (1435), and the two never share a plane. */
         private const val COVERED = 0.02
         private const val COVER = 0.05
-        private const val NET = 0.20
-        private const val BAR = 0.018
+        private const val NET = 0.40
+        private const val BAR = 0.040
         private const val PROP_GAP = 1.3
         /** An attic lower than this is not worth a level floor: the slab follows the slopes to the ridge. */
         private const val ATTIC = 0.6

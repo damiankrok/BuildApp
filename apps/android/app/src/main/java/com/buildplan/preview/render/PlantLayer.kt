@@ -4,6 +4,7 @@ import com.buildplan.preview.presentation.HeldPlant
 import com.buildplan.preview.presentation.Plant
 import com.buildplan.preview.presentation.PlantBed
 import com.buildplan.preview.presentation.PlantBody
+import com.buildplan.preview.presentation.PlantKind
 import com.buildplan.preview.presentation.PlantMesh
 import com.buildplan.preview.presentation.PlantShapes
 import com.buildplan.preview.presentation.PlantStand
@@ -95,6 +96,8 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
     ): Boolean {
         val lot = at ?: return false
         var changed = false
+        sent = false
+        planted = 0
         if (place !== lot) {
             place = lot
             changed = true
@@ -111,6 +114,7 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
             chosen = choice
             rings()
         }
+        if (!waiting) next?.let(::stock)
         if (show != shown) {
             shown = show
             for (s in standing.values) for (e in listOf(s.entity, s.ring)) if (e != 0) { if (show) scene.addEntity(e) else scene.removeEntity(e) }
@@ -167,13 +171,34 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
         s.body.put(plant, inHand)
         if (s.entity == 0) {
             // A model still being made off this thread is asked for again on the next frame.
-            val model = models[key] ?: PlantShapes.ready(plant.kind, v)?.let { upload(it) }?.also { models[key] = it }
-            if (model == null) { waiting = true; return }
+            val model = model(plant.kind, v, key)
+            if (model == null || planted >= PLANTED_A_FRAME) { waiting = true; return }
+            planted++
             s.entity = renderable(model, paint, shadows = true)
             if (shown) scene.addEntity(s.entity)
         }
         if (inHand != null && !s.washed) wash(s, true)
     }
+
+    /**
+     * The model [key], sent to the card the first time it is asked for: one a frame, as all the bushes of a garden sent
+     * in the frame it was laid held that frame up (OWNER, 1443). Null while it is not there yet.
+     */
+    private fun model(kind: PlantKind, variant: Int, key: Int): Model? = models[key] ?: if (sent) null else
+        PlantShapes.ready(kind, variant)?.let { upload(it) }?.also { models[key] = it; sent = true }
+
+    /** What the garden will need is sent while it still waits for the house. */
+    private fun stock(next: PlantBed) {
+        if (stocked === next) return
+        for (p in next.plants) {
+            val v = PlantShapes.variantOf(p.seed)
+            if (model(p.kind, v, PlantShapes.key(p.kind, v)) == null) return
+        }
+        stocked = next
+    }
+    private var sent = false
+    private var planted = 0
+    private var stocked: PlantBed? = null
 
     private fun wash(s: Standing, on: Boolean) {
         if (s.entity == 0) return
@@ -303,6 +328,8 @@ internal class PlantLayer(private val engine: Engine, private val scene: Scene, 
     }
 
     private companion object {
+        /** So many of a garden are set out a frame. */
+        private const val PLANTED_A_FRAME = 6
         /** Long enough that nobody sees the seam, short enough for the wind's clock to stay exact. */
         const val WIND_LOOP_MS = 628_319L
     }

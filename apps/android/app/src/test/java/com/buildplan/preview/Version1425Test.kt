@@ -25,11 +25,9 @@ class Version1425Test {
 
     @Test fun aFloorIsCarriedAndPouredBeforeTheWallsOnIt() {
         val floors = FloorCast.all(marcowki)
-        assertEquals(1, floors.count { !it.onGround })
-        // the slab on the ground is poured over steel too, without a deck or props (1433)
-        assertTrue(floors.any { it.onGround })
-        for (low in floors.filter { it.onGround }) assertTrue(low.props == null && low.boards!!.bounds.max.y > low.top && low.steel!!.bounds.min.y > low.underside && low.steel!!.bounds.max.y < low.top)
-        val f = floors.single { !it.onGround }
+        // OWNER (1443): only the floor over a storey is boarded; nothing is laid over the foundations before their slab
+        val f = floors.single()
+        assertTrue(f.foot < f.underside - 1.2)
         assertTrue(f.props!!.bounds.min.y >= f.foot - 0.01 && f.props!!.bounds.max.y <= f.underside)
         assertTrue(f.steel!!.bounds.min.y > f.underside && f.steel!!.bounds.max.y < f.top)
         val over = StageProjection(marcowki).overFloor
@@ -42,6 +40,17 @@ class Version1425Test {
         // OWNER (1433): the reinforcement is there, whole, before the concrete
         val before = FloorCast.Frame.at(FloorCast.POUR_MS - 100, kept = false)!!
         assertEquals(1f, before.steel, 0f); assertEquals(0f, before.slab, 0f)
+        // … made up beforehand, and thick enough to be seen
+        assertEquals(0f, f.steel!!.seconds.coerceAtLeast(0f), 0f)
+        // struck, the boards go down and never come back up through the concrete
+        val struck = (FloorCast.POURED_MS until FloorCast.STRUCK_MS step 20).map { FloorCast.Frame.at(it, kept = false)!! }
+        assertTrue(struck.all { it.boards == 1f && it.props == 1f })
+        assertEquals(struck.map { it.stands }.sortedDescending(), struck.map { it.stands })
+        assertTrue(struck.last().stands < 0.05f)
+        // the floors of the rooms upstairs lie on that slab: they are not there before it
+        val rooms = marcowki.objects.filter { it.kind == "room" && it.hasGeometry }
+        assertTrue(rooms.any { it.id in over } && rooms.any { it.id !in over })
+        for (r in rooms) assertEquals(r.id, r.bounds.center.y > f.underside, r.id in over)
     }
 
     @Test fun theConcreteUnderARoofStaysUnderItAndOverTheRooms() {

@@ -84,6 +84,8 @@ internal class BirdRenderer(private val engine: Engine, private val scene: Scene
     }
 
     private var material: Material? = null
+    /** What they are drawn with, made before the first of them comes. */
+    fun ahead(): Material = material ?: load("materials/birds.filamat").also { material = it }
     private val kinds = HashMap<Birds.Flock, Kind>()
     private var light: WorldLight? = null
     private var air: BirdAir? = null
@@ -104,8 +106,7 @@ internal class BirdRenderer(private val engine: Engine, private val scene: Scene
         if (!fresh) return false
         for (f in birds.flocks) {
             val k = kinds[f] ?: if (f.drawn == 0) continue else {
-                val m = material ?: load("materials/birds.filamat").also { material = it }
-                Kind(f, m).also { kinds[f] = it; light?.let(it::shine) }
+                Kind(f, ahead()).also { kinds[f] = it; light?.let(it::shine) }
             }
             k.follow(over, f.drawn > 0)
         }

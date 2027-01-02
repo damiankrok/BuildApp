@@ -12,8 +12,14 @@
 
 ## Current summary (read first)
 
-- **iPhone, w toku**. `apps/ios`: ten sam kod aplikacji kompiluje się dla iOS, dom rysuje Filament przez Metal, silnik edycji działa w ukrytej
+- **iPhone, odłożony przez OWNER-a**. `apps/ios`: ten sam kod aplikacji kompiluje się dla iOS, dom rysuje Filament przez Metal, silnik edycji działa w ukrytej
   stronie. Całej aplikacji jeszcze nie zbudowano ani nie uruchomiono, bo potrzebny jest Mac. Opis i stan: `docs/IOS.md`.
+- **Android 1443**. Budowa idzie w kolejności: wykop, szalunek, gotowe zbrojenie, zalanie, rozdeskowanie, ocieplenie, zasypka, płyta,
+  ściany, strop, piętro. Nic się nie rozświetla przy pojawianiu, nad betonem nie ma desek, stal jest grubsza. Ekran trzyma pełną
+  częstotliwość do końca budowy, a ogród przygotowuje się w tle. iPhone odłożony decyzją OWNER-a.
+  Deszcz, śnieg, pies i robot mają własny zegar: ciepły telefon, oszczędzanie baterii, otwarty panel i dom zostawiony sam
+  zwalniają rysowanie ogrodu, już go nie zatrzymują.
+  Raport: `stage-reports/MARCOWKI_ANDROID_1443_KOLEJNOSC_BUDOWY.md`.
 - **Android 1442**. Edycja otwiera się na całym domu, od zewnątrz; „Z góry” zostaje jako wybór, który aplikacja pamięta, a element
   przytrzymany na domu zawsze edytuje się tam, gdzie go widać. Chodnik wychodzi na wprost drzwi także wtedy, gdy po edycji rama albo
   inna część domu sięga dalej niż taras, jeśli nic nie stoi mu na drodze.

@@ -106,6 +106,16 @@ class LawnTest {
         }
     }
 
+    /** OWNER (1443): a strip a frame, and the picture is the one worked out at once. */
+    @Test fun thePictureOfTheCutComesInStripsAndIsTheSame() {
+        val route = lots[0].scenery.mower!!.route!!
+        val n = MowerRoute.CUT * MowerRoute.CUT
+        val whole = ByteBuffer.allocateDirect(n); val strips = ByteBuffer.allocateDirect(n)
+        route.cut(300_000L, whole)
+        for (k in 0 until 8) route.cut(300_000L, strips, k * n / 8, (k + 1) * n / 8)
+        assertTrue((0 until n).all { whole.get(it) == strips.get(it) })
+    }
+
     @Test fun whatItMowedGrowsBack() {
         val route = lots[0].scenery.mower!!.route!!
         val cut = ByteBuffer.allocateDirect(MowerRoute.CUT * MowerRoute.CUT)

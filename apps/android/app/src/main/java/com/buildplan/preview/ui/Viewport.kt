@@ -169,6 +169,7 @@ fun Viewport(
             // v3.56.0: the house alive — its own clock, the idle sway, what is built so far at its entrance, the
             // objects coming into view, the wandering sun. Each changes a pose, a set or a transform; none uploads.
             val alive = model.aliveStep(nowMs, frameMs)
+            model.gardenStep(frameMs)
             // v3.57.1: the entrance waits until the app has drawn enough frames on time; then it runs on the frame clock
             model.entranceWarm(canvas.diagnostics.framesRendered.get(), frameMs, nowMs)
             val turned = model.turntableStep(nowMs, frameMs) or model.swayStep(nowMs, frameMs)
@@ -219,7 +220,7 @@ fun Viewport(
                 val smokeDue = frameViewer.presentation != PresentationMode.CINEMATIC || state || sun || scenery ||
                     model.cameraMoving || nowMs - lastSmokeMs >= IDLE_FRAME_MS
                 val smoke = smokeDue && canvas.modelRenderer.setSmoke(frameTimeNanos / 1_000_000L, save,
-                    model.reducedMotion || !model.aliveOn, resting = model.houseResting)
+                    model.reducedMotion || !model.aliveOn, resting = model.houseResting && !model.gardenLives)
                 if (smokeDue) lastSmokeMs = nowMs
                 sun || scenery || smoke
             } else false
@@ -270,9 +271,12 @@ fun Viewport(
         androidx.core.content.ContextCompat.registerReceiver(context, saver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         // A warm phone holds the turn too (Android 10+): the turn is a pleasure, never a load.
         val thermal = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && power != null) {
-            android.os.PowerManager.OnThermalStatusChangedListener { status -> model.thermalHold = status >= android.os.PowerManager.THERMAL_STATUS_MODERATE }
+            android.os.PowerManager.OnThermalStatusChangedListener { status ->
+                model.thermalHold = status >= android.os.PowerManager.THERMAL_STATUS_MODERATE
+                model.overheated = status >= android.os.PowerManager.THERMAL_STATUS_SEVERE
+            }
                 .also {
-                    model.thermalHold = power.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE
+                    it.onThermalStatusChanged(power.currentThermalStatus)
                     power.addThermalStatusListener(it)
                 }
         } else {

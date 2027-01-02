@@ -600,9 +600,8 @@ private fun ReadyWorkspace(model: PreviewViewModel, progress: ProgressViewModel,
             androidx.compose.animation.Crossfade(weather.phase.takeIf { weather.sky == com.buildplan.preview.presentation.SkyCover.FOG }, animationSpec = motion.enter(), label = "mist") { phase ->
                 if (phase != null) MistLayer(phase)
             }
-            androidx.compose.animation.Crossfade(weather.falls, animationSpec = motion.enter(), label = "falling") { falls ->
-                FallingLayer(falls, weather, model.aliveOn && !motion.reduced && !model.powerSave &&
-                    !model.thermalHold && !context.costsOverlay && !model.houseResting && (sheet == null || switcherOut))
+            androidx.compose.animation.Crossfade(weather.falls.takeIf { model.gardenLives && !motion.reduced } ?: com.buildplan.preview.presentation.Falling.NOTHING, animationSpec = motion.enter(), label = "falling") { falls ->
+                FallingLayer(falls, weather, calm = model.powerSave || model.thermalHold || model.houseResting || context.costsOverlay || sheet != null && !switcherOut)
             }
         }
         // CINEMATIC has its vignette in the film itself; a second one would be blended over the window at every frame.

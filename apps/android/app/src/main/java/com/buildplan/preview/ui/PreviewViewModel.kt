@@ -746,6 +746,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 liftSeen = null
                 liftViewer = null
                 aliveClockMs = 0L
+                gardenClock.reset()
                 stopSway(System.currentTimeMillis())
                 shownView = ViewPreset.WHOLE
                 animation = null
@@ -1471,8 +1472,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     /** The turntable's own settle move, while it runs: anything that stops the turn stops it where it is. */
     private var settle: Animation? = null
 
-    /** The device is warm (thermal status moderate or worse): the house holds still. */
+    /** The device is warm (thermal status moderate or worse): the house holds still, the garden slows down. */
     var thermalHold by mutableStateOf(false)
+
+    /** The device is hot (thermal status severe or worse): nothing moves by itself, and no rain is drawn over the picture. */
+    var overheated by mutableStateOf(false)
 
     /** Nothing stands at the previewed stage: there is nothing to turn. */
     private fun visibleForViewer(model: ModelScene): Set<String> {
@@ -1788,7 +1792,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         val steps = com.buildplan.preview.presentation.FloorCast.between(floors, projection.overFloor, com.buildplan.preview.progress.ConstructionStageKey.entries
             .filter { projection.hasGeometry(it) }
             .mapNotNull { projection.visibleIds(com.buildplan.preview.progress.ConstructionView.AtStage(it)) })
-        return com.buildplan.preview.presentation.Entrance.through(steps, viewer.construction)
+        val e = com.buildplan.preview.presentation.Entrance
+        return e.zonesLast(e.through(steps, viewer.construction), model.objects.filter { it.kind == "room" }.mapTo(HashSet()) { it.id })
     }
 
     /** True while the loading mark covers the workspace ([HouseLoaderHost]); the entrance waits for it. */
@@ -1937,9 +1942,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 out[f.id] = works ?: if (waiting) com.buildplan.preview.presentation.FloorCast.Frame.STANDING else com.buildplan.preview.presentation.FloorCast.Frame.lying(ceiling)
                 continue
             }
-            val stays = kept && !f.onGround
-            val frame = if (start != null) com.buildplan.preview.presentation.FloorCast.Frame.at(motionClockMs - start, stays)
-                else if (stays) com.buildplan.preview.presentation.FloorCast.Frame.STANDING else null
+            val frame = if (start != null) com.buildplan.preview.presentation.FloorCast.Frame.at(motionClockMs - start, kept)
+                else if (kept) com.buildplan.preview.presentation.FloorCast.Frame.STANDING else null
             if (frame == null || start != null && frame === com.buildplan.preview.presentation.FloorCast.Frame.STANDING) floorRuns.remove(f.id)
             if (frame != null) out[f.id] = frame
         }
@@ -2026,7 +2030,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                     val begun = first - (walls.minOf { masons!!.byId.getValue(it).first } * 1000).toLong()
                     for (id in walls) wallRuns[id] = begun
                 }
-                val arriving = (now - before - hung).mapNotNull { model.objectById(it) }.filter { it.hasGeometry }
+                val arriving = (now - before - hung).mapNotNull { model.objectById(it) }
+                    // A room is its floor: it lies there with the slab under it, it is not brought in.
+                    .filter { it.hasGeometry && it.kind != "room" }
                     // storey by storey from the ground up, and round the house within a storey
                     .sortedWith(compareBy({ kotlin.math.floor(it.bounds.min.y / 1.5) }, { kotlin.math.atan2(it.bounds.center.z - middle.z, it.bounds.center.x - middle.x) }))
                 val lift = com.buildplan.preview.presentation.ObjectLift
@@ -2043,6 +2049,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                     if (it.ofRoof) !slabWaited && (slabWaits || it.id in now && it.id !in before) else it.id in now && it.id !in before
                 }.associateBy { it.id } else emptyMap()
                 for (f in poured.values) floorRuns[f.id] = first + wait
+                val ground = if (arriving.isEmpty()) 0.0 else com.buildplan.preview.presentation.Plot.grade(model)
                 for ((i, obj) in arriving.withIndex()) {
                     val slab = poured[obj.id]
                     // A floor is the concrete itself; a roof is put on the slab under it once that lies.
@@ -2050,7 +2057,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                         else first + i * gap + if (obj.bounds.max.y < low + 0.3) 0L else wait
                     // v3.59.0: a roof with a covering is built piece by piece instead of being set down
                     if (obj.id in coveredRoofs) roofBuilds[obj.id] = from
-                    else lifts[obj.id] = LiftRun(lift.kindOf(obj.parts.map { it.part }), from)
+                    else lifts[obj.id] = LiftRun(lift.kindOf(obj.parts.map { it.part }, obj.bounds, ground), from)
                 }
             }
         }
@@ -2195,12 +2202,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         return true
     }
 
-    /** Left alone long enough: everything the house does by itself has come to its end, and no frame is drawn for it. */
+    /** Left alone long enough: everything the house does by itself has come to its end. The garden goes on, more slowly drawn. */
     var houseResting by mutableStateOf(false)
         private set
-
-    /** Its last quarter of a minute: whoever is in the air goes home, so nothing hangs there when it stands still. */
-    internal fun restsSoon(nowMs: Long): Boolean = nowMs - aliveTouchMs > com.buildplan.preview.presentation.Sway.MAX_MS - 15_000L
 
     /** The tiles' own wave is drawn at most sixty times a second. */
     private val rippleClockMs get() = aliveClockMs / 16L * 16L
@@ -2280,18 +2284,34 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         prefs.edit().putString(roomNamesKey(model.key), RoomNames.encode(roomNames)).apply()
     }
 
-    /**
-     * v3.57.0: whether the display may drop to the slow frame rate: the house moves by itself and no hand is on it.
-     * A finger's turn, a glide or a camera move is always drawn at the display's full rate.
-     */
-    fun slowFramesWanted(alive: Boolean): Boolean =
-        isAutoTurning || isSwaying || (alive && !houseFlow.running && !fingerDown && !manipulating && !gliding && animation == null)
+    /** Something of the house or its plot is being put up, or finished. */
+    private val beingBuilt get() = entrance != null || finishFrom != null || groundworks.moving || wallRuns.isNotEmpty() || floorRuns.isNotEmpty() || roofBuilds.isNotEmpty() || lifts.isNotEmpty()
 
     /**
-     * v3.57.0: the clock the scenery moves by — the house's own, in steps of a thirtieth of a second, so the little
-     * people are drawn at most thirty times a second however fast the display runs.
+     * v3.57.0: whether the display may drop to the slow frame rate: the house moves by itself and no hand is on it.
+     * A finger's turn, a glide, a camera move or a house being built (1443: the roof was still going on when the rate
+     * fell to a quarter) is always drawn at the display's full rate.
      */
-    fun sceneryClockMs(): Long = if (reducedMotion) 0L else aliveClockMs / SCENERY_FRAME_MS * SCENERY_FRAME_MS
+    fun slowFramesWanted(alive: Boolean): Boolean =
+        !beingBuilt && (isAutoTurning || isSwaying || (alive || gardenLives) && !houseFlow.running && !fingerDown && !manipulating && !gliding && animation == null)
+
+    /**
+     * The garden's own clock: the little people, the mower, the birds, the wind, the water, the rings in the puddles.
+     * It was the house's until 1443, and stood whenever the house was held — a warm phone, battery saver, an open
+     * panel, two minutes without a touch — with the dog in mid-step and the rain hanging on the glass (OWNER).
+     */
+    private val gardenClock = com.buildplan.preview.presentation.GardenClock()
+
+    /** What falls in front of the house, and all the garden does, goes on: [GardenClock.lives]. */
+    val gardenLives: Boolean get() = com.buildplan.preview.presentation.GardenClock.lives(aliveOn, reducedMotion, overheated)
+
+    /** It goes on with fewer pictures a second: the house is held or left alone. */
+    val gardenCalm: Boolean get() = powerSave || thermalHold || turntablePaused || menuOpen || houseResting
+
+    /** One frame of the garden. While the house is edited it lives only near a touch: every picture of it is a whole one (1439). */
+    fun gardenStep(frameMs: Long) = gardenClock.step(frameMs, gardenLives && !isEntering && scene != null && !(houseEditing && houseResting), gardenCalm)
+
+    fun sceneryClockMs(): Long = if (reducedMotion) 0L else gardenClock.shownMs
 
     internal var manualRoof: String? = null
         private set
@@ -2322,7 +2342,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private fun ambientOpening(): Pair<String, Float>? {
         if (!aliveOn || reducedMotion) return null
         val model = scene ?: return null
-        val open = com.buildplan.preview.presentation.AmbientOpenings.at(sceneryClockMs(), ambientCandidates) ?: return null
+        val open = com.buildplan.preview.presentation.AmbientOpenings.at(aliveClockMs / SCENERY_FRAME_MS * SCENERY_FRAME_MS, ambientCandidates) ?: return null
         if (open.first in openings || open.first !in visibleForViewer(model)) return null
         return open
     }

@@ -42,6 +42,8 @@ material {
         { type : float4, name : frame },
         { type : float4, name : plain },
         { type : float, name : lawn },
+        // how far the earth of a trench filled back is trodden down to the ground round it (1443)
+        { type : float, name : trodden },
         { type : float3, name : hue },
         // Which way the drive runs: the lugs of a tyre lie across it.
         { type : float2, name : lane },
@@ -121,7 +123,7 @@ fragment {
         float ground = p.y;
         vec3 plainly = vec3(0.0);
 #else
-        vec4 mark = getColor();
+        vec4 mark = mix(getColor(), vec4(0.0, 0.0, 1.0, 0.5), materialParams.trodden);
         float loose_ = mark.g;
         float film = materialParams.wet.x;
         float lawn = level * (1.0 - mark.g) * materialParams.lawn;

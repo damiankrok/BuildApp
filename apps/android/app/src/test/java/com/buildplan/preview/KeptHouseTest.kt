@@ -32,7 +32,7 @@ class KeptHouseTest {
                 val f = w.frame
                 listOf(w.id, f.id, f.originX, f.originZ, f.dirX, f.dirZ, f.length, f.thickness, f.base, f.top, f.exterior, f.openings, w.first, w.end, w.count, w.bounds, w.vertexCount, w.indexCount, bytes(w.vertices), bytes(w.indices))
             } + p.bricks.hidden(p.bricks.byId.keys),
-            "floors" to p.floors.map { f -> listOf(f.id, f.foot, f.underside, f.top, f.onGround) + listOf(f.props, f.boards, f.steel, f.upper, f.under).map(::mesh) },
+            "floors" to p.floors.map { f -> listOf(f.id, f.foot, f.underside, f.top) + listOf(f.props, f.boards, f.steel, f.upper, f.under).map(::mesh) },
             "site" to g.site.let { s -> listOf(s.ground, s.pit, s.mouth, s.rough, s.heap, s.cages, s.footings, s.shutters, s.insulation, s.slab).map(::mesh) + listOf(s.groundY, s.floorY, s.footingTop, s.slabBottom, s.edges) },
             "land" to g.land!!.let { listOf(it.pixels.toList(), it.laneX, it.laneZ, it.west, it.rear) },
             "fringe" to g.fringe!!.let { listOf(bytes(it.vertices), bytes(it.indices), it.vertexCount, it.indexCount, it.rooted, it.low.toList(), it.high.toList()) },

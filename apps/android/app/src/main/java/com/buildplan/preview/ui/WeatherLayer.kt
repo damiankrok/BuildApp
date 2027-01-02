@@ -28,21 +28,20 @@ internal fun MistLayer(phase: SunPhase) {
 
 /**
  * Rain and snow in front of the house, below the controls (`presentation.FallingSky`). Only the draw pass observes the
- * clock. No bitmap reads or per-drop animations.
+ * clock. No bitmap reads or per-drop animations. What is drawn falls: drops standing in the air are a picture laid over
+ * the house, not rain (OWNER, 1443). [calm]: fewer pictures a second, never none.
  */
 @Composable
-internal fun FallingLayer(falls: Falling, weather: HouseWeather, moving: Boolean) {
+internal fun FallingLayer(falls: Falling, weather: HouseWeather, calm: Boolean) {
     if (falls == Falling.NOTHING) return
     val elapsed = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(moving) {
-        if (moving) {
-            var last = withFrameMillis { it }
-            while (isActive) {
-                delay(32L)
-                withFrameMillis {
-                    elapsed.floatValue += (it - last).coerceIn(0L, 100L) / 1000f
-                    last = it
-                }
+    LaunchedEffect(calm) {
+        var last = withFrameMillis { it }
+        while (isActive) {
+            delay(if (calm) GardenClock.CALM_FRAME_MS else GardenClock.FRAME_MS)
+            withFrameMillis {
+                elapsed.floatValue += (it - last).coerceIn(0L, 100L) / 1000f
+                last = it
             }
         }
     }

@@ -288,8 +288,9 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
                 }
             }
 
-            props?.place(now != null && now.props > 0f, now?.props ?: 0f, of.foot)
-            boards?.place(now != null && now.boards > 0f, now?.boards ?: 0f, of.underside)
+            val stands = now?.stands ?: 0f
+            props?.place(stands > 0f && (now?.props ?: 0f) > 0f, now?.props ?: 0f, of.foot, stands)
+            boards?.place(stands > 0f && (now?.boards ?: 0f) > 0f, now?.boards ?: 0f, of.foot, stands)
             steel?.place(now != null && now.steel > 0f, now?.steel ?: 0f, of.underside)
         }
 
@@ -326,6 +327,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         private val indices = IndexBuffer.Builder().indexCount(mesh.indexCount).bufferType(IndexBuffer.Builder.IndexType.UINT).build(engine)
         private var shown = false
         private var height = -1f
+        private var standing = 1f
 
         init {
             vertices.setBufferAt(engine, 0, mesh.vertices.duplicate())
@@ -340,18 +342,39 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
             engine.transformManager.create(entity)
         }
 
+        private val middle = mesh.bounds.center
+
+        /** Run out from its middle over [share] of its way to the edges, as thick as it will be. */
+        fun spread(want: Boolean, share: Float) {
+            if (want && height != share) {
+                height = share
+                val s = share.coerceAtLeast(0.02f)
+                matrix[0] = s; matrix[10] = s
+                matrix[12] = (middle.x * (1 - s)).toFloat(); matrix[14] = (middle.z * (1 - s)).toFloat()
+                engine.transformManager.setTransform(engine.transformManager.getInstance(entity), matrix)
+            }
+            show(want)
+        }
+
         /** Drawn at [scale] of its height from [foot] up (or down), or not at all; of single pieces, that share of them is set. */
-        fun place(want: Boolean, scale: Float, foot: Double) {
-            if (want && height != scale && seconds > 0f) {
+        /** [scale]: how far it has got — of its pieces, or of its height if it is one. [stands]: how much of the height of what is being struck is left. */
+        fun place(want: Boolean, scale: Float, foot: Double, stands: Float = 1f) {
+            if (want && height != scale) {
                 height = scale
-                instance.setParameter("laid", scale * seconds)
-            } else if (want && height != scale) {
-                height = scale
-                val s = scale.coerceAtLeast(0.002f)
+                if (seconds > 0f) instance.setParameter("laid", scale * seconds)
+            }
+            val tall = if (seconds > 0f) stands else scale
+            if (want && standing != tall) {
+                standing = tall
+                val s = tall.coerceAtLeast(0.002f)
                 matrix[5] = s
                 matrix[13] = (foot * (1 - s)).toFloat()
                 engine.transformManager.setTransform(engine.transformManager.getInstance(entity), matrix)
             }
+            show(want)
+        }
+
+        private fun show(want: Boolean) {
             if (want == shown) return
             shown = want
             if (want) scene.addEntity(entity) else scene.removeEntity(entity)
@@ -371,7 +394,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
 
     private inner class Pieces(val of: BuildSite) {
         private val earth = soil().createInstance()
-        private val face = soil().createInstance()
+        val face = soil().createInstance()
         private val strips = instance(StagePlan.Kind.CONCRETE.code, null, of.floorY)
         private val steel = piecewise(STEEL, of.floorY)
         private val timber = piecewise(TIMBER, of.floorY)
@@ -435,7 +458,7 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
     fun site(site: BuildSite?, now: SiteFrame?, state: BuildState?, onGround: Boolean, mode: PresentationMode, look: PresentationLook, white: Float, night: Boolean, warm: Boolean): Boolean {
         val ground = site != null && now != null && onGround && mode.showsScenery && (!now.garden || state?.lawn == false)
         val pit = site != null && now != null && now.open
-        val slab = site?.slab != null && now != null && (state != null || !now.garden) && now.at > 3f
+        val slab = site?.slab != null && now != null && (state != null || !now.garden) && now.slab > 0f
         val wanted = (if (ground) GROUND else 0) or (if (pit) PIT else 0) or (if (slab) SLAB else 0) or (if (warm && onGround) WARM else 0) or (if (onGround) LID else 0)
         val any = ground || pit || slab
         if (!any) {
@@ -469,17 +492,19 @@ internal class BuildStages(private val engine: Engine, private val scene: Scene,
         drawn = wanted
         for (s in made.soils) s.setParameter("lawn", now.lawn)
         val depth = now.dug
+        made.face.setParameter("trodden", now.trodden)
         val inPit = pit || warm && onGround
         made.ground.place(ground, 1f, 0.0)
         made.rough?.place(ground && (warm || now.rough > 0f), if (warm) 0f else now.rough.let { it * it * (3 - 2 * it) }, site.groundY)
         made.pit?.place(inPit, depth, site.groundY)
-        made.mouth?.place(pit && onGround, depth, site.groundY)
+        // As high over the ground from the first spade: lower, it and the ground fought for the same pixels (1443).
+        made.mouth?.place(pit && onGround && depth > 0f, 1f, site.groundY)
         made.heap?.place(pit && onGround, depth, site.groundY)
         made.cages?.place(inPit && (warm || now.cages > 0f), if (warm) 0f else now.cages, site.floorY)
-        made.shutters?.place(inPit && (warm || now.shutters > 0f), if (warm) 0f else now.shutters, site.floorY)
+        made.shutters?.place(inPit && (warm || now.shutters > 0f && now.boarded > 0f), if (warm) 0f else now.shutters, site.floorY, if (warm) 1f else now.boarded)
         made.footings?.place(inPit && (warm || now.strips > 0f), if (warm) 0f else now.strips, site.floorY)
         made.insulation?.place(inPit && (warm || now.insulation > 0f), if (warm) 0f else now.insulation, site.floorY)
-        made.slab?.place(slab, 1f, 0.0)
+        made.slab?.spread(slab, now.slab)
         return true
     }
 

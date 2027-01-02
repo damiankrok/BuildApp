@@ -25,18 +25,17 @@ internal class FloorCast private constructor(
     val props: BuildSite.Mesh?, val boards: BuildSite.Mesh?, val steel: BuildSite.Mesh?,
     /** Under a roof ([RoofSlab]) the model has no slab of its own: its concrete from above, and what the rooms see of it. */
     val upper: BuildSite.Mesh? = null, val under: BuildSite.Mesh? = null,
-    /** It lies on the ground: no props, only boards round its edge (1433). */
-    val onGround: Boolean = false,
 ) {
     val ofRoof: Boolean get() = upper != null
 
     fun keep(out: KeptBytes.Out) = out.run {
-        text(id); double(foot); double(underside); double(top); flag(onGround)
+        text(id); double(foot); double(underside); double(top)
         for (m in listOf(props, boards, steel, upper, under)) maybe(m) { it.keep(this) }
     }
 
-    /** How far each of the works has got, 0..1: the first three are put together piece by piece. */
-    data class Frame(val props: Float, val boards: Float, val steel: Float, /** The concrete under a roof. */ val slab: Float = 0f, /** Its underside is a finished ceiling. */ val ceiling: Boolean = false) {
+    /** How far each of the works has got, 0..1: props and boards are put together piece by piece, the steel is let down whole. */
+    data class Frame(val props: Float, val boards: Float, val steel: Float, /** The concrete under a roof. */ val slab: Float = 0f, /** Its underside is a finished ceiling. */ val ceiling: Boolean = false,
+        /** Struck, the works go down to the floor under the slab, never up through it: how much of their height still stands. */ val stands: Float = 1f) {
         companion object {
             /** A slab under a roof with its boards struck. */
             fun lying(ceiling: Boolean) = Frame(0f, 0f, 0f, 1f, ceiling)
@@ -49,7 +48,7 @@ internal class FloorCast private constructor(
                 if (ms >= STRUCK_MS) return if (kept) STANDING else null
                 val left = if (kept) 1f else 1f - share((ms - STRIKE_MS) / (STRUCK_MS - STRIKE_MS).toFloat())
                 // The steel lies whole and in sight before any concrete comes (OWNER, 1433).
-                return Frame(share(ms / 420f) * left, share((ms - 160L) / 440f) * left, if (left < 1f) 0f else share((ms - 480L) / 620f), ease((ms - POUR_MS) / 620f))
+                return Frame(share(ms / 420f), share((ms - 160L) / 440f), if (left < 1f) 0f else ease((ms - 540L) / 320f), ease((ms - POUR_MS) / 620f), stands = ease(left))
             }
 
             private fun share(t: Float) = t.coerceIn(0f, 1f)
@@ -59,13 +58,13 @@ internal class FloorCast private constructor(
 
     companion object {
         fun kept(from: KeptBytes.In): FloorCast = from.run {
-            val id = text(); val foot = double(); val underside = double(); val top = double(); val onGround = flag()
+            val id = text(); val foot = double(); val underside = double(); val top = double()
             val m = List(5) { maybe { BuildSite.Mesh.kept(this) } }
-            FloorCast(id, foot, underside, top, m[0], m[1], m[2], m[3], m[4], onGround)
+            FloorCast(id, foot, underside, top, m[0], m[1], m[2], m[3], m[4])
         }
 
         /** When the concrete begins to rise, when it lies level, when the boards are struck and when they are gone. */
-        const val POUR_MS = 1_300L
+        const val POUR_MS = 960L
         const val POURED_MS = POUR_MS + 620L
         private const val STRIKE_MS = POURED_MS + 260L
         const val STRUCK_MS = STRIKE_MS + 420L
@@ -75,15 +74,16 @@ internal class FloorCast private constructor(
         private const val BEAM_HALF = 0.04
         private const val BEAM = 0.16
         private const val BOARD = 0.027
-        private const val MESH_GAP = 0.20
-        private const val BAR = 0.02
-        private const val STIRRUP_GAP = 0.30
+        private const val MESH_GAP = 0.40
+        /** Thicker and farther apart than in a real floor: a net finer than the pixels only glitters (OWNER, 1443). */
+        private const val BAR = 0.045
+        private const val STIRRUP_GAP = 0.80
         /** A sheet of the deck. */
         private const val SHEET = 1.25
         /** How long the pieces of one kind take to be set, seconds. */
         private const val SPAN = 0.5
 
-        /** The poured floors of [scene]: every slab over a storey, and the one that lies on the ground. */
+        /** The poured floors of [scene]: every slab over a storey. The one on the ground is poured straight onto it (OWNER, 1443: no boards over the foundations). */
         fun all(scene: ModelScene): List<FloorCast> = scene.objects.filter { it.kind == "slab" && it.hasGeometry }
             .mapNotNull { of(it, scene) }
 
@@ -95,7 +95,7 @@ internal class FloorCast private constructor(
 
         /** The [steps] of a build with the walls [over] a poured floor raised only once it lies, as on a site. */
         fun between(floors: List<FloorCast>, over: Set<String>, steps: List<Set<String>>): List<Set<String>> {
-            val at = steps.indexOfFirst { s -> floors.any { !it.ofRoof && !it.onGround && it.id in s } }
+            val at = steps.indexOfFirst { s -> floors.any { !it.ofRoof && it.id in s } }
             if (at < 1 || over.isEmpty()) return steps
             return steps.mapIndexed { i, s -> if (i <= at) s - over else s }.let { it.subList(0, at + 1) + listOf(steps[at]) + it.subList(at + 1, it.size) }.filter { it.isNotEmpty() }
         }
@@ -104,15 +104,15 @@ internal class FloorCast private constructor(
             val plan = Plan(slab)
             val top = slab.bounds.max.y; val low = slab.bounds.min.y
             if (plan.area < 2.0 || top - low < 0.05) return null
-            val onGround = StageSemanticRules.isBaseSlab(slab, scene)
-            val foot = if (onGround) low else scene.levels.map { it.elevation }.filter { it < low - 1.2 }.maxOrNull() ?: return null
+            if (StageSemanticRules.isBaseSlab(slab, scene)) return null
+            val foot = scene.levels.map { it.elevation }.filter { it < low - 1.2 }.maxOrNull() ?: return null
             val b = slab.bounds
             // From one end of the house to the other, as a deck is laid.
             fun along(p: Vec3) = SPAN * (0.7 * (p.x - b.min.x) / max(b.size.x, 0.1) + 0.3 * (p.z - b.min.z) / max(b.size.z, 0.1))
             val props = BuildSite.Builder(); val boards = BuildSite.Builder(); val steel = BuildSite.Builder()
 
             // Boards under the whole of it: their upper face is what the steel lies on, the lower one the ceiling below.
-            if (!onGround) for (ring in plan.sheets(SHEET)) boards.piece(along(ring[0])) {
+            for (ring in plan.sheets(SHEET)) boards.piece(along(ring[0])) {
                 for (i in 1 until ring.size - 1) {
                     val (p, q, r) = listOf(ring[0], ring[i], ring[i + 1])
                     quadless(Vec3(p.x, low - 0.003, p.z), Vec3(q.x, low - 0.003, q.z), Vec3(r.x, low - 0.003, r.z))
@@ -124,9 +124,7 @@ internal class FloorCast private constructor(
                 for (i in 0 until n) {
                     val u0 = if (i == 0) -0.02 else e.length * i / n; val u1 = e.length * (i + 1) / n + if (i == n - 1) 0.02 else 0.0
                     boards.piece(along(e.a + e.dir * u0)) {
-                        box(e.a.x + e.out.x * 0.02, e.a.z + e.out.z * 0.02, e.dir.x, e.dir.z, u0, u1, 0.0135, low - if (onGround) 0.12 else BOARD, top + 0.05)
-                        // Out of doors a board on edge stands by its own stakes.
-                        if (onGround && e.length > 0.4) { val m = e.a + e.dir * ((u0 + u1) / 2) + e.out * 0.06; box(m.x, m.z, e.dir.x, e.dir.z, -0.025, 0.025, 0.025, low - 0.12, top + 0.02) }
+                        box(e.a.x + e.out.x * 0.02, e.a.z + e.out.z * 0.02, e.dir.x, e.dir.z, u0, u1, 0.0135, low - BOARD, top + 0.05)
                     }
                 }
             }
@@ -136,7 +134,7 @@ internal class FloorCast private constructor(
             val (wide, deep) = if (alongX) b.size.x to b.size.z else b.size.z to b.size.x
             fun at(u: Double, v: Double, y: Double) = if (alongX) Vec3(b.min.x + u, y, b.min.z + v) else Vec3(b.min.x + v, y, b.min.z + u)
             val rows = max(1, floor((deep - 0.8) / PROP_GAP).toInt())
-            if (!onGround) for (i in 0..rows) {
+            for (i in 0..rows) {
                 val v = 0.4 + (deep - 0.8) * i / rows
                 for ((from, to) in plan.runs(wide) { at(it, v, 0.0) }) {
                     if (to - from < 0.6) continue
@@ -158,22 +156,21 @@ internal class FloorCast private constructor(
 
             // The mesh, and round the edge the ring the walls carry.
             val lay = low + min(0.07, (top - low) * 0.3)
-            // The bars of one way, then those across them, then the ring.
-            fun net(count: Int, line: (Double) -> (Double) -> Vec3, span: Double, y: Double, begin: Double) {
+            fun net(count: Int, line: (Double) -> (Double) -> Vec3, span: Double, y: Double) {
                 for (i in 0..count) {
                     val p = line(0.06 + i * MESH_GAP)
-                    for ((from, to) in plan.runs(span) { p(it) }) if (to - from > 0.3) steel.piece(begin + 0.28 * i / max(1, count)) {
-                        bar(p(from + 0.04).let { Vec3(it.x, y, it.z) }, p(to - 0.04).let { Vec3(it.x, y, it.z) }, BAR)
+                    for ((from, to) in plan.runs(span) { p(it) }) if (to - from > 0.3) {
+                        steel.bar(p(from + 0.04).let { Vec3(it.x, y, it.z) }, p(to - 0.04).let { Vec3(it.x, y, it.z) }, BAR)
                     }
                 }
             }
-            net(((b.size.z - 0.1) / MESH_GAP).toInt(), { z -> { u -> Vec3(b.min.x + u, 0.0, b.min.z + z) } }, b.size.x, lay, 0.0)
-            net(((b.size.x - 0.1) / MESH_GAP).toInt(), { x -> { u -> Vec3(b.min.x + x, 0.0, b.min.z + u) } }, b.size.z, lay + BAR, 0.20)
+            net(((b.size.z - 0.1) / MESH_GAP).toInt(), { z -> { u -> Vec3(b.min.x + u, 0.0, b.min.z + z) } }, b.size.x, lay)
+            net(((b.size.x - 0.1) / MESH_GAP).toInt(), { x -> { u -> Vec3(b.min.x + x, 0.0, b.min.z + u) } }, b.size.z, lay + BAR)
             val crown = top - 0.05
             for (e in plan.edges) {
                 if (e.length < 0.5) continue
                 fun rim(u: Double, inward: Double, y: Double) = Vec3(e.a.x + e.dir.x * u - e.out.x * inward, y, e.a.z + e.dir.z * u - e.out.z * inward)
-                steel.piece(0.34 + 0.35 * along(e.a)) {
+                steel.run {
                     for (inward in doubleArrayOf(0.05, 0.22)) for (y in doubleArrayOf(lay, crown)) bar(rim(0.03, inward, y), rim(e.length - 0.03, inward, y), BAR * 1.1)
                     val n = max(1, (e.length / STIRRUP_GAP).toInt())
                     for (k in 0..n) {
@@ -183,7 +180,7 @@ internal class FloorCast private constructor(
                     }
                 }
             }
-            return FloorCast(slab.id, foot, low, top, props.build(), boards.build(), steel.build(), onGround = onGround)
+            return FloorCast(slab.id, foot, low, top, props.build(), boards.build(), steel.whole().build())
         }
 
         private fun BuildSite.Builder.quadless(a: Vec3, b: Vec3, c: Vec3) {

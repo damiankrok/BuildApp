@@ -18,7 +18,6 @@ import com.buildplan.preview.scene.SceneObject
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 /** Takes one short sound: how loud (0..1 beside its own level), where from (-1..1) and how fast it is played. */
 internal interface Speaker {
@@ -228,11 +227,11 @@ internal class WorkSounds(private val out: Thinner, private val ear: Ear) {
         liftsNow = now
         if (now.isEmpty()) { landed.clear(); return }
         for ((id, lift) in now) {
-            // Only what is arriving glows, and the glow says exactly how far it has got.
-            if (lift.glow <= 0f || id in landed) continue
+            // Only what is arriving has any of its way left.
+            if (lift.left <= 0f || id in landed) continue
             val obj = scene?.objectById(id) ?: continue
             val landing = landings.getOrPut(id) { landingOf(obj) } ?: continue
-            if (1f - sqrt(lift.glow) < landing.at) continue
+            if (1f - lift.left < landing.at) continue
             landed += id
             out.play(landing.sound, nowMs, gain(obj.bounds), pan(obj.bounds))
         }

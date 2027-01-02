@@ -123,12 +123,14 @@ class BuildSiteTest {
             val boards = s.shutters!!.bounds
             assertTrue(key, boards.min.y in s.floorY - 0.01..s.floorY + 0.01 && boards.max.y in s.footingTop + 0.04..s.footingTop + 0.12)
             assertTrue(key, boards.min.x < strips.min.x && boards.max.x > strips.max.x && boards.min.z < strips.min.z && boards.max.z > strips.max.z)
-            // … and all of it comes in single pieces, set one after another
-            for (m in listOf(s.shutters!!, s.cages!!, s.insulation!!)) {
-                assertEquals(key, m.vertexCount * 16, m.moments!!.capacity())
-                val at = m.moments!!.duplicate().order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer().let { f -> (3 until f.capacity() step 4).map { f.get(it) } }
-                assertTrue(key, at.all { it >= 0f } && at.toSet().size > 8 && m.seconds < 1.5f)
-            }
+            // … and they come one after another, those toward the house first; the cages and the insulation come whole (OWNER, 1443)
+            fun moments(m: BuildSite.Mesh) = m.moments!!.duplicate().order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer().let { f -> (3 until f.capacity() step 4).map { f.get(it) } }
+            for (m in listOf(s.shutters!!, s.cages!!, s.insulation!!)) assertEquals(key, m.vertexCount * 16, m.moments!!.capacity())
+            val at = moments(s.shutters!!)
+            assertTrue(key, at.all { it >= 0f } && at.toSet().size > 8 && s.shutters!!.seconds < 1.5f)
+            for (m in listOf(s.cages!!, s.insulation!!)) assertTrue(key, m.seconds <= 0f && moments(m).all { it < 0f })
+            // nothing of the boards lies across the concrete
+            assertTrue(key, s.shutters!!.corners().none { f -> f.all { it.y > s.footingTop } && tops.any { t -> val m = f.reduce { a, b -> a + b } * (1.0 / f.size); inside(t, m.x, m.z) } })
             // a house without a slab of its own gets one, and none gets two
             val own = scene.objects.any { it.kind == "slab" && it.levelId == scene.groundLevelId && it.hasGeometry }
             assertEquals(key, own, s.slab == null)

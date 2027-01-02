@@ -168,11 +168,11 @@ internal class HouseSenses(application: Application, prefs: SharedPreferences, p
         val o = outside(model)
         val outdoorsSeen = model.viewer.presentation.showsScenery && !model.viewer.isIsolating
 
-        // The birds, by the house's own clock: it stands while the house is held, and so do they.
+        // The birds, by the garden's own clock.
         val waving = ripple != RoofRipple.REST
         val roofStands = !waving && roofs.isEmpty() && model.viewer.construction == null && model.viewer.visibility == VisibilityMode.ALL && !model.viewer.isIsolating
         val living = model.aliveOn && !model.reducedMotion
-        val welcome = !model.isEntering && !model.plotEditing && !model.gardenEditing && !model.houseEditing && !model.statisticsOpen && !model.restsSoon(nowMs)
+        val welcome = !model.isEntering && !model.plotEditing && !model.gardenEditing && !model.houseEditing && !model.statisticsOpen
         val moved = living && birds.update(model.sceneryClockMs(), o, welcome, roofStands, renderer.snowDepth)
         if (waving) birds.startleRidge()
         val flew = renderer.setBirds(birds.takeIf { living }, air, moved)

@@ -111,7 +111,7 @@ class StatisticsScopeTest {
         e.aim(emptySet(), top, 9000, true)
         assertTrue(e.gone.isEmpty() && !e.running)
         assertNull(StoreyExposure.lift(1f))
-        for (i in 0..10) assertEquals("nothing flashes", 0f, StoreyExposure.lift(i / 10.5f)!!.glow)
+        for (i in 0..10) assertEquals("nothing flashes", 0f, StoreyExposure.lift(i / 10.5f)!!.left)
     }
 
     @Test

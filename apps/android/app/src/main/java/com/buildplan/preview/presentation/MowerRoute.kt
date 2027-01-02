@@ -39,10 +39,10 @@ internal class MowerRoute private constructor(private val t: FloatArray, private
     /** When each place of the lawn was mown in a round: per texel of the ground's picture, the moments in order. */
     private class Swath(val first: IntArray, val moments: FloatArray)
 
-    /** How high the grass stands again, 0 just cut … 255 grown, over the ground's picture at [CUT] × [CUT]. */
-    fun cut(clockMs: Long, into: java.nio.ByteBuffer) {
+    /** How high the grass stands again, 0 just cut … 255 grown, over the ground's picture at [CUT] × [CUT]: its texels from [begin] until [end]. */
+    fun cut(clockMs: Long, into: java.nio.ByteBuffer, begin: Int = 0, end: Int = CUT * CUT) {
         val s = Math.floorMod(clockMs, roundMs) / 1000f; val round = t.last()
-        for (c in 0 until CUT * CUT) {
+        for (c in begin until end) {
             val from = swath.first[c]; val to = swath.first[c + 1]
             if (from == to) { into.put(c, -1); continue }
             var last = swath.moments[to - 1] - round

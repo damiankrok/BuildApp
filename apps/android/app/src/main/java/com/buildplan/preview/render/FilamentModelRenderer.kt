@@ -381,6 +381,9 @@ class FilamentModelRenderer(
             compiling.incrementAndGet(); wanted++
             m.compile(Material.CompilerPriorityQueue.HIGH, bits, null) { compiling.decrementAndGet() }
         }
+        // What is first drawn when the house stands — the fence, the lawn and what grows — is made in the background while
+        // it is being built, and nothing waits for it: compiled in the frame that showed it, it held up the end (OWNER, 1443).
+        for (m in turf.materials + listOf(gardenMaterial, plantMaterial, translucentMaterial, lineMaterial, birds.ahead())) m.compile(Material.CompilerPriorityQueue.LOW, bits, null) {}
         engine.flush()
     }
 
@@ -1413,12 +1416,9 @@ class FilamentModelRenderer(
             val outX = if (len > 0.05f) ox / len else 0f
             val outZ = if (len > 0.05f) oz / len else 0f
             entities.setLift(engine, id, lift?.takeUnless { it.atRest }?.let { com.buildplan.preview.presentation.ObjectLift.matrix(it, obj.bounds, outX, outZ) })
-            // v3.57.1: the glow of a thing just appearing, over the look's own emissive
-            val glow = lift?.glow ?: 0f
-            if (glow != (before?.glow ?: 0f)) entities.byId[id]?.setGlow(glow)
         }
         liftsNow = lifts
-        // away from its place (arriving): not a touch's small swell or a fading glow, which keep their edges
+        // away from its place (arriving): not a touch's small swell, which keeps its edges
         val away = lifts.filterValues { it.away }.keys
         if (away != liftedAway) {
             liftedAway = away.toSet()
@@ -2282,28 +2282,6 @@ class ObjectEntity internal constructor(
         ownDepthOffset[i] = offset
         val o = if (selected) max(offset, Selection.DEPTH_OFFSET) else offset
         target.setPolygonOffset(o, o)
-    }
-
-    private var glow = 0f
-
-    /**
-     * v3.57.1: light the object from within by [amount] (0 none … 1 full) over each part's own emissive — the
-     * shimmer of a thing just appearing (`presentation.ObjectLift`). A selected object keeps the selection's light.
-     */
-    fun setGlow(amount: Float) {
-        glow = amount
-        if (selected) return
-        val g = com.buildplan.preview.presentation.ObjectLift.GLOW
-        val k = amount * com.buildplan.preview.presentation.ObjectLift.GLOW_STRENGTH
-        for (i in instances.indices) {
-            val r = ownEmissive[i * 3] + g[0] * k
-            val gr = ownEmissive[i * 3 + 1] + g[1] * k
-            val b = ownEmissive[i * 3 + 2] + g[2] * k
-            instances[i].setParameter("emissive", r, gr, b)
-            seeThrough[i]?.setParameter("emissive", r, gr, b)
-            staged[i]?.setParameter("emissive", g[0] * k, g[1] * k, g[2] * k)
-        }
-        cover?.instance?.setParameter("emissive", g[0] * k, g[1] * k, g[2] * k)
     }
 
     fun setSelected(selected: Boolean) {

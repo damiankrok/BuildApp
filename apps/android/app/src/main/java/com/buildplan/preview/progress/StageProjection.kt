@@ -149,12 +149,12 @@ class StageProjection(val scene: ModelScene) {
     val groups: Map<String, ConstructionGroup> = scene.objects.associate { it.id to StageSemanticRules.groupOf(it, scene) }
 
     /**
-     * The walls that stand on a poured floor: their middle is over its underside. They are raised after it, though the
+     * The walls that stand on a poured floor, and the floors of the rooms that lie on it: their middle is over its underside. They are raised after it, though the
      * plan of stages has all walls in one. Empty for a house with no floor over a storey.
      */
     val overFloor: Set<String> = scene.objects.filter { it.kind == "slab" && it.hasGeometry && !StageSemanticRules.isBaseSlab(it, scene) }
         .minOfOrNull { it.bounds.min.y }?.let { under ->
-            groups.filterValues { it == ConstructionGroup.STRUCTURE }.keys.filterTo(HashSet()) { id -> scene.objectById(id)?.let { it.hasGeometry && it.bounds.center.y > under } == true }
+            groups.filterValues { it == ConstructionGroup.STRUCTURE || it == ConstructionGroup.SPACES }.keys.filterTo(HashSet()) { id -> scene.objectById(id)?.let { it.hasGeometry && it.bounds.center.y > under } == true }
         }.orEmpty()
 
     /** The objects no rule places: shown only in [ConstructionView.Target]. */

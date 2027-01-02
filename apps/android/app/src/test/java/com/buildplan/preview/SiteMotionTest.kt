@@ -33,9 +33,12 @@ class SiteMotionTest {
             // one pour, between boards that stand and over steel that lies; nothing is boarded again after it (OWNER, 1433)
             if (f.strips > 0 && f.at < 2) { assertEquals(1f, f.shutters, 0f); assertEquals(1f, f.cages, 0f) }
             if (f.at > 2) assertEquals(1f, f.strips, 0f)
-            if (f.insulation > 0) assertTrue(f.shutters < 0.31f)
+            if (f.insulation > 0) assertTrue(f.boarded < 0.31f)
+            // OWNER (1443): the slab is poured when the trenches are filled back, level with the ground round them
+            if (f.slab > 0) assertTrue("${f.at}", f.dug < 0.03f && f.trodden == 1f)
         }
-        val boards = run.filter { it.at >= 2 }.map { it.shutters }
+        assertTrue(run.filter { it.at >= 2 }.all { it.shutters == 1f })
+        val boards = run.map { it.boarded }
         assertEquals(boards.sortedDescending(), boards)
         // the plot is levelled with its garden, when the house stands (OWNER, 1434), and only then the grass grows
         assertTrue(run.all { it.rough == 1f })
@@ -43,7 +46,7 @@ class SiteMotionTest {
         val garden = m.run(null)
         assertTrue(garden.all { it.lawn == 0f || it.rough < 0.4f })
         assertEquals(SiteFrame(4f, 1f), garden.last())
-        val ready = run.indexOfFirst { it.at >= 3f } * 16L
+        val ready = run.indexOfFirst { it.at >= SiteMotion.FILLED } * 16L
         assertTrue("$ready ms", ready <= SiteMotion.LEAD_MS && ready > SiteMotion.LEAD_MS - 200)
         val waits = SiteMotion().also { it.restart(); it.step(null, 16, false, true) }
         assertTrue(waits.holdsHouse)
