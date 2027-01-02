@@ -20,4 +20,6 @@
 
 ## Sprawdzenie
 
-Zgodnie z decyzją OWNER-a tylko testy zmienionych części.
+Zgodnie z decyzją OWNER-a tylko testy zmienionych części: fronty i okapy (20), szkic i pomieszczenia, teren, kałuże, sesja edycji,
+kontrola typów, kompilacja. Nowych ekranów nie obejrzano: na emulatorze dom nie wczytał się przed przerwaniem próby
+(scenariusz `paper` w `LookTest` czeka na uruchomienie). Pierwsze obejrzenie ekranów należy do OWNER-a.
