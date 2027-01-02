@@ -4,3 +4,4 @@ build/
 app/Filament/
 app/Package/
 app/BuildPlan.xcodeproj/
+app/Info.plist

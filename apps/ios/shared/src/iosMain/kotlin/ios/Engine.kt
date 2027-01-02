@@ -70,19 +70,21 @@ class NodeEngine private constructor(private val page: File) : EngineLauncher {
     /** `[what, path, …]`; "+" and the answer, or "-" and why not. */
     private fun answer(question: String): String = try {
         val q = Json.parseToJsonElement(question).jsonArray.map { it.jsonPrimitive.content }
-        val f = File(q[1])
+        val f = File(if (q[0] == "room") HOME else q[1])
         if (!f.path.startsWith(HOME)) throw IOException("outside the app")
         "+" + when (q[0]) {
+            "room" -> q[1].length.toString()
             "has" -> if (f.exists()) "1" else ""
             "read" -> f.readText()
             "bytes" -> f.readBytes().toData().base64EncodedStringWithOptions(0u)
             "write" -> { f.writeText(q[2]); "" }
+            "more" -> { java.io.FileOutputStream(f, true).use { it.write(q[2].encodeToByteArray()) }; "" }
             "folder" -> { if (!f.isDirectory && !f.mkdirs()) throw IOException("no folder ${f.name}"); "" }
             "move" -> { if (!f.renameTo(File(q[2]))) throw IOException("cannot move ${f.name}"); "" }
             "drop" -> { f.delete(); "" }
             else -> throw IOException("unknown question")
         }
-    } catch (e: IOException) { "-" + e.message }
+    } catch (e: IOException) { "-" + e.message } catch (e: IllegalArgumentException) { "-" + e.message }
 
     companion object {
         private val HOME = platform.Foundation.NSHomeDirectory()

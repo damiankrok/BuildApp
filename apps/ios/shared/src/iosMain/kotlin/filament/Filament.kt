@@ -319,7 +319,7 @@ class TextureSampler(val min: MinFilter = MinFilter.LINEAR, val mag: MagFilter =
 }
 class Texture internal constructor(at: Long, private val w: Int, private val h: Int, val levels: Int) : Native(at) {
     enum class Sampler { SAMPLER_2D, SAMPLER_2D_ARRAY, SAMPLER_CUBEMAP, SAMPLER_EXTERNAL, SAMPLER_3D, SAMPLER_CUBEMAP_ARRAY }
-    enum class Format { R, R_INTEGER, RG, RG_INTEGER, RGB, RGB_INTEGER, RGBA, RGBA_INTEGER, UNUSED, DEPTH_COMPONENT, DEPTH_STENCIL, STENCIL_INDEX, ALPHA }
+    enum class Format { R, R_INTEGER, RG, RG_INTEGER, RGB, RGB_INTEGER, RGBA, RGBA_INTEGER, UNUSED, DEPTH_COMPONENT, DEPTH_STENCIL, ALPHA }
     enum class Type { UBYTE, BYTE, USHORT, SHORT, UINT, INT, HALF, FLOAT, COMPRESSED }
     enum class InternalFormat { R8, RG8, RGBA8, SRGB8_A8, R16F, RG16F, RGBA16F, R11F_G11F_B10F, R32F, RGBA32F }
     object Usage { const val COLOR_ATTACHMENT = 1; const val DEPTH_ATTACHMENT = 2; const val STENCIL_ATTACHMENT = 4; const val UPLOADABLE = 8; const val SAMPLEABLE = 16; const val SUBPASS_INPUT = 32; const val BLIT_SRC = 64; const val BLIT_DST = 128; const val PROTECTED = 256; const val GEN_MIPMAPPABLE = 512; const val DEFAULT = UPLOADABLE or SAMPLEABLE }

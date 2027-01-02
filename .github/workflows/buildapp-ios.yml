@@ -1,0 +1,59 @@
+name: BuildApp iPhone
+
+# Builds the iPhone app on a Mac and looks at it in the simulator (docs/IOS.md). Nothing is signed or published here.
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["apps/ios/**", ".github/workflows/buildapp-ios.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: buildapp-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with: { path: "~/.konan", key: "konan-${{ hashFiles('apps/ios/**/*.gradle.kts') }}" }
+      - run: npm ci
+      - run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+      - run: bash apps/ios/tools/filament.sh
+      # The folders of the package are in the project only if they are there when it is made.
+      - run: node apps/ios/tools/package.mjs --out apps/ios/app/Package
+      - run: cd apps/ios/app && xcodegen generate
+      - name: For the simulator
+        run: |
+          cd apps/ios/app
+          set -o pipefail
+          xcodebuild -project BuildPlan.xcodeproj -scheme BuildPlan -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee simulator.log | grep -E "error:|warning: unre|BUILD|^e: " | head -100
+      - name: A look at it
+        run: bash apps/ios/tools/look.sh apps/ios/app/build/Build/Products/Debug-iphonesimulator/BuildPlan.app looks
+      - name: For the phone, unsigned
+        run: |
+          cd apps/ios/app
+          set -o pipefail
+          xcodebuild -project BuildPlan.xcodeproj -scheme BuildPlan -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee phone.log | grep -E "error:|BUILD|^e: " | head -100
+          mkdir -p ipa/Payload && cp -R build/Build/Products/Release-iphoneos/BuildPlan.app ipa/Payload/ && (cd ipa && zip -qry ../BuildPlan-unsigned.ipa Payload)
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone
+          path: |
+            looks
+            apps/ios/app/*.log
+            apps/ios/app/BuildPlan-unsigned.ipa
+          if-no-files-found: ignore

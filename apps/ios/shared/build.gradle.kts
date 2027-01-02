@@ -99,8 +99,7 @@ val appSources = tasks.register<AppSources>("appSources") {
 }
 
 kotlin {
-    iosArm64()
-    iosSimulatorArm64()
+    for (phone in listOf(iosArm64(), iosSimulatorArm64())) phone.binaries.framework { baseName = "Shared"; binaryOption("bundleId", "pl.buildplan.shared") }
     compilerOptions { optIn.addAll("kotlinx.cinterop.ExperimentalForeignApi", "kotlinx.cinterop.BetaInteropApi", "kotlin.experimental.ExperimentalNativeApi", "kotlin.native.runtime.NativeRuntimeApi", "androidx.compose.ui.ExperimentalComposeUiApi") }
     sourceSets {
         val commonMain by getting {
