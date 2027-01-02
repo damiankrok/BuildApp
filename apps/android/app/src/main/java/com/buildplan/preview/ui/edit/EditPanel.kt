@@ -149,7 +149,7 @@ internal fun BoxScope.HouseEditor(model: PreviewViewModel, scene: ModelScene, si
     val session = edit.session
     if (now != null) BackHandler { if (!session.back()) model.endHouseEdit() }
     if (!session.flat) EditStage(model, scene, edit) { morph.value }
-    EditBar(session, scene) { morph.value }
+    EditBar(session, scene, onSide = model::lookAtSide, onBuild = { model.endHouseEdit() }) { morph.value }
     val status = session.status
     EditGlass(session, scene, side, live = now != null, progress = { morph.value }, from = from,
         onDone = { model.endHouseEdit() },

@@ -87,6 +87,7 @@ import com.buildplan.preview.ui.edit.EditNumbers
 import com.buildplan.preview.ui.edit.EditUnit
 import com.buildplan.preview.ui.edit.EditWords
 import com.buildplan.preview.ui.edit.StepButton
+import kotlin.math.abs
 
 /**
  * A house drawn by its owner (1431): the plan with a finger, or over a picture of one, then the roof, and the engine
@@ -100,6 +101,8 @@ internal fun SketchScreen(model: SketchViewModel, picking: Boolean, onPicking: (
     var chosen by remember { mutableStateOf<SketchPart?>(null) }
     var asking by remember { mutableStateOf<SizeAsked?>(null) }
     var clearing by remember { mutableStateOf(false) }
+    /** Which storey the picture being chosen is of; kept while the phone's own picker is open. */
+    var readTo by rememberSaveable { mutableIntStateOf(0) }
     val draft = model.draft
     val at = storey.coerceIn(0, draft.levels.lastIndex)
     val level = draft.levels[at]
@@ -107,8 +110,8 @@ internal fun SketchScreen(model: SketchViewModel, picking: Boolean, onPicking: (
     val name = stringResource(R.string.sketch_house_name)
     LaunchedEffect(model.sheet, at) { chosen = null }
     LaunchedEffect(model.built) { model.built?.let { if (it.left.isEmpty()) { model.opened(); onOpenHouse(it.key) } } }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) { storey = 0; roofPage = false; model.read(uri) } }
-    val choosePicture = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) { roofPage = false; model.read(uri, readTo.coerceIn(0, model.draft.levels.lastIndex)) } }
+    val choosePicture = { storey = 0; readTo = 0; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     LaunchedEffect(picking) { if (picking) { onPicking(); choosePicture() } }
     BackHandler(enabled = busy || roofPage || chosen != null) { if (busy) model.stop() else if (chosen != null) chosen = null else roofPage = false }
 
@@ -123,16 +126,27 @@ internal fun SketchScreen(model: SketchViewModel, picking: Boolean, onPicking: (
             Storeys(draft, at, busy, onChoose = { storey = it; tool = SketchTool.Hand }, onAdd = { model.set(draft.copy(levels = draft.levels + upper(draft.levels.last()))); storey = draft.levels.size },
                 onRemove = { model.set(draft.copy(levels = draft.levels.dropLast(1))); storey = draft.levels.lastIndex - 1 })
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                SketchCanvas(draft, at, model.picture, tool, chosen, model.sheet, !busy, onChoose = { chosen = it }, onBegin = model::remember, onChange = { next -> model.level(at, { next }, step = false) }, label = stringResource(R.string.sketch_sheet))
+                SketchCanvas(draft, at, model.pictures[at], tool, chosen, model.sheet, !busy, onChoose = { chosen = it }, onBegin = model::remember, onChange = { next -> model.level(at, { next }, step = false) }, label = stringResource(R.string.sketch_sheet))
                 Said(model, Modifier.align(Alignment.TopCenter))
                 if (busy) Working(model, Modifier.align(Alignment.Center))
             }
             Column(Modifier.fillMaxWidth().background(Palette.Raised).padding(vertical = Space.s)) {
                 val part = chosen
                 if (part != null && holds(level, part)) PartRow(model, at, level, part, onAsk = { asking = it }, onChoose = { chosen = it })
-                else if (tool == SketchTool.Hand && level.walls.isEmpty() && level.openings.isEmpty() && model.picture == null) Shapes(onShape = { model.level(at, { l -> SketchHand.replaced(l, it) }) }, onPicture = choosePicture, enabled = !busy)
-                else StatusText(stringResource(hint(tool)), Modifier.padding(horizontal = Space.l, vertical = Space.m))
-                Tools(tool, stairs = at < draft.levels.lastIndex || draft.attic, enabled = !busy) { tool = it; chosen = null }
+                else if (tool == SketchTool.Hand && level.walls.isEmpty() && level.openings.isEmpty() && at == 0 && model.pictures[0] == null) Shapes(onShape = { model.level(at, { l -> SketchHand.replaced(l, it) }) }, onPicture = choosePicture, enabled = !busy)
+                else {
+                    StatusText(stringResource(hint(tool)), Modifier.padding(horizontal = Space.l, vertical = Space.s))
+                    if (tool == SketchTool.Hand) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        if (at > 0) LineButton(stringResource(R.string.sketch_storey_picture), { readTo = at; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !busy)
+                        if (at > 0 && level.walls.isEmpty()) LineButton(stringResource(R.string.sketch_storey_like), { model.level(at, { l -> likeBelow(l, draft.levels[at - 1]) }) }, enabled = !busy && draft.levels[at - 1].walls.isNotEmpty())
+                        if (level.walls.isNotEmpty()) LineButton(stringResource(R.string.sketch_ways), { model.findWays(at) }, enabled = !busy)
+                    }
+                }
+                Tools(tool, stairs = at < draft.levels.lastIndex || draft.attic || draft.levels.size < 3, enabled = !busy) {
+                    // Stairs lead somewhere: with no storey above there is one now, as large as this one.
+                    if (it == SketchTool.Stair && at == draft.levels.lastIndex && !draft.attic) model.set(draft.copy(levels = draft.levels + upper(level)))
+                    tool = it; chosen = null
+                }
                 InkButton(stringResource(R.string.sketch_next), onClick = { chosen = null; tool = SketchTool.Hand; roofPage = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(horizontal = Space.l))
             }
         } else {
@@ -166,6 +180,12 @@ internal fun SketchScreen(model: SketchViewModel, picking: Boolean, onPicking: (
 
 /** A storey on the last one: the same outside walls, nothing inside yet. */
 private fun upper(below: SketchLevel) = SketchLevel(below.outline)
+
+/** The inside walls of the storey [below], with the doors in them, as far as they stand inside this one. */
+private fun likeBelow(l: SketchLevel, below: SketchLevel): SketchLevel {
+    val walls = below.walls.filter { SketchHand.inside(l.outline, (it.a + it.b) * 0.5) }
+    return l.copy(walls = walls, openings = l.openings + below.openings.filter { it.kind == SketchHole.PASSAGE || it.kind == SketchHole.DOOR && walls.any { w -> val d = w.b - w.a; abs((it.at - w.a) cross d) / d.length < 0.1 && ((it.at - w.a) dot d) in 0.0..(d dot d) } })
+}
 
 private fun holds(l: SketchLevel, p: SketchPart) = when (p) {
     is SketchPart.Corner -> p.i < l.outline.size
@@ -291,7 +311,7 @@ private fun PartRow(model: SketchViewModel, storey: Int, l: SketchLevel, part: S
             is SketchPart.Side -> {
                 val long = SketchHand.sideLength(l, part.i)
                 Length(R.string.sketch_side, long, { by -> change { SketchHand.setSide(it, part.i, EditNumbers.clean(SketchHand.sideLength(it, part.i) + by)) } }) {
-                    onAsk(SizeAsked(R.string.sketch_side, long, 0.5..60.0, rescale = if (model.picture != null) { v -> model.set(model.draft.scaled(v / long)) } else null) { v -> change { SketchHand.setSide(it, part.i, v) } })
+                    onAsk(SizeAsked(R.string.sketch_side, long, 0.5..60.0, rescale = if (model.pictures[0] != null) { v -> model.set(model.draft.scaled(v / long)) } else null) { v -> change { SketchHand.setSide(it, part.i, v) } })
                 }
                 LineButton(stringResource(R.string.sketch_side_step), { change { SketchHand.stepIn(it, part.i) }; onChoose(null) })
             }
@@ -302,13 +322,17 @@ private fun PartRow(model: SketchViewModel, storey: Int, l: SketchLevel, part: S
             is SketchPart.Wall, is SketchPart.WallEnd -> {
                 val i = (part as? SketchPart.Wall)?.i ?: (part as SketchPart.WallEnd).i
                 Text(stringResource(R.string.sketch_tool_wall) + " " + EditNumbers.say((l.walls[i].b - l.walls[i].a).length, EditUnit.METRE), color = Palette.Ink, style = MaterialTheme.typography.bodyLarge)
-                LineButton(stringResource(R.string.analyzer_delete), { change { it.copy(walls = it.walls.filterIndexed { j, _ -> j != i }) }; onChoose(null) })
+                LineButton(stringResource(R.string.analyzer_delete), { change { SketchHand.removeWall(it, i) }; onChoose(null) })
             }
             is SketchPart.Opening -> {
                 val o = l.openings[part.i]
                 Length(EditWords.additions.getValue(o.kind.name), o.width, { by -> change { SketchHand.setWidth(it, part.i, EditNumbers.clean((it.openings[part.i].width + by).coerceIn(0.4, 8.0))) } }) {
                     onAsk(SizeAsked(EditWords.additions.getValue(o.kind.name), o.width, 0.4..8.0) { v -> change { SketchHand.setWidth(it, part.i, v) } })
                 }
+                // Taken for a door, or for an open way: the one is made the other.
+                if (o.kind.within) LineButton(stringResource(if (o.kind == SketchHole.DOOR) R.string.sketch_to_passage else R.string.sketch_to_door), {
+                    change { it.copy(openings = it.openings.mapIndexed { j, x -> if (j == part.i) x.copy(kind = if (x.kind == SketchHole.DOOR) SketchHole.PASSAGE else SketchHole.DOOR) else x }) }
+                })
                 LineButton(stringResource(R.string.analyzer_delete), { change { it.copy(openings = it.openings.filterIndexed { j, _ -> j != part.i }) }; onChoose(null) })
             }
             SketchPart.Stair -> {

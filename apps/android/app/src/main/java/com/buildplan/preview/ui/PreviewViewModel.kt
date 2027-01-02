@@ -306,6 +306,27 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         get() = prefs.getBoolean(FLAT_KEY, false)
         set(on) = prefs.edit().putBoolean(FLAT_KEY, on).apply()
 
+    /** From above the house is drawn on paper, as a sketch (OWNER, 1444). */
+    internal var editSketch: Boolean
+        get() = prefs.getBoolean(SKETCH_KEY, true)
+        set(on) = prefs.edit().putBoolean(SKETCH_KEY, on).apply()
+
+    /** A house that was only just read or drawn is approved as a sketch before it is built; kept until that is done. */
+    internal fun draft(key: String, what: com.buildplan.preview.ui.edit.Draft) = prefs.edit().putString("draft.$key", what.name).apply()
+
+    private fun draftOf(key: String): com.buildplan.preview.ui.edit.Draft? =
+        prefs.getString("draft.$key", null)?.let { kept -> com.buildplan.preview.ui.edit.Draft.entries.firstOrNull { it.name == kept } }
+
+    /** The camera before the side of the house its front is chosen for. */
+    internal fun lookAtSide(side: String) {
+        val building = scene ?: return
+        val yaw = com.buildplan.preview.ui.edit.EditPick.yawOf(side) ?: return
+        val now = System.currentTimeMillis()
+        noteInteraction(now)
+        val from = poseAt(now)
+        moveTo(camera.frameBox(from, building.bounds, yaw, SIDE_PITCH, ContentFrame.fitSpan(viewportWidthPx, viewportHeightPx, contentInsets)), now)
+    }
+
     /** The storey that lies open while it is edited from above; null: the house is whole. */
     private var above by mutableStateOf<String?>(null)
     private var beforeAbove: OrbitPose? = null
@@ -419,7 +440,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
      * Edit the house, with [target] in hand when it was held; [part]: a part of that wall is to be set off where the finger
      * was. The camera stays the owner's.
      */
-    internal fun beginHouseEdit(target: String? = null, part: Boolean = false): Boolean {
+    internal fun beginHouseEdit(target: String? = null, part: Boolean = false, draft: com.buildplan.preview.ui.edit.Draft? = null): Boolean {
         val house = scene ?: return false
         if (plotEditing || gardenEditing || houseEditing || statisticsOpen || isEntering) return false
         val now = System.currentTimeMillis()
@@ -429,7 +450,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         // The handles are drawn with the very pose the renderer uses, for as long as the editor stands.
         statisticsFrame = poseAt(now) to contentInsets
         houseEditor.open(house)
-        houseEdit = com.buildplan.preview.ui.edit.HouseEdit(houseEditor, viewModelScope, this, target).also { if (target != null) { it.session.choose(target, spot); if (part) it.session.shapes() } }
+        houseEdit = com.buildplan.preview.ui.edit.HouseEdit(houseEditor, viewModelScope, this, target, draft).also { if (draft == com.buildplan.preview.ui.edit.Draft.FRONT) { it.session.front(com.buildplan.preview.ui.edit.EditPick.FRONT_SIDE) }; if (target != null) { it.session.choose(target, spot); if (part) it.session.shapes() } }
         return true
     }
 
@@ -440,6 +461,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         // Opened again at once, the engine stays.
         visit.session.close { if (!houseEditing) houseEditor.close() }
         releaseStatistics()
+        // Approved: now it is built, from the ground up.
+        if (visit.session.draft != null) scene?.let {
+            prefs.edit().remove("draft."+it.key).apply()
+            replayEntrance(System.currentTimeMillis())
+        }
     }
 
     private var beforeGarden: OrbitPose? = null
@@ -1669,6 +1695,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private fun arrive(nowMs: Long) {
         val model = scene ?: return
         if (!gpuReady || waitingForProgress != null || !arrived.add(model.key)) return
+        draftOf(model.key)?.let { if (beginHouseEdit(draft = it)) return }
         if (reducedMotion || touchExploration || statisticsOpen) return
         val target = home ?: return
         if (pose != target) return
@@ -2823,6 +2850,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         const val FOLD_KEY = "editFolded"
         const val GIZMO_KEY = "edit.gizmo.local"
         const val FLAT_KEY = "edit.above.2"
+        const val SKETCH_KEY = "edit.sketch"
+        /** The front of a house is chosen from a little above it. */
+        const val SIDE_PITCH = 12.0
         private const val ABOVE_STEP_MS = 360L
         private const val ABOVE_NEAREST_M = 9.0
         private const val ABOVE_FARTHEST = 12.0

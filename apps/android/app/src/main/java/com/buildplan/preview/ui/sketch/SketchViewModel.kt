@@ -65,12 +65,13 @@ class SketchHouse(val key: String, val left: List<EditNotice>)
 class SketchViewModel(application: Application) : AndroidViewModel(application) {
     private val dir = File(application.filesDir, "sketch")
     private val file = File(dir, "draft.json")
-    private val pictureFile = File(dir, "plan.png")
+    private fun pictureFile(storey: Int) = File(dir, if (storey == 0) "plan.png" else "plan-$storey.png")
     private val builder = SketchBuilder(NodeEngine.of(application, SketchEngineService::class.java), File(dir, "built"))
     private val scenes = DownloadedScenes(File(application.filesDir, "analyses"), edits = File(application.filesDir, EditFiles.DIR))
 
     var draft by mutableStateOf(fresh()); private set
-    var picture by mutableStateOf<ImageBitmap?>(null); private set
+    /** The plans' pictures by their storeys. */
+    var pictures by mutableStateOf<Map<Int, ImageBitmap>>(emptyMap()); private set
     var working by mutableStateOf<SketchWork?>(null); private set
     var word by mutableStateOf<SketchWord?>(null); private set
     var built by mutableStateOf<SketchHouse?>(null); private set
@@ -91,7 +92,7 @@ class SketchViewModel(application: Application) : AndroidViewModel(application) 
             if (past.isNotEmpty()) return@launch
             draft = kept
             sheet++
-            if (kept.picture != null) picture = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(pictureFile.path)?.asImageBitmap() }
+            pictures = withContext(Dispatchers.IO) { kept.levels.indices.filter { kept.pictureOf(it) != null }.mapNotNull { i -> BitmapFactory.decodeFile(pictureFile(i).path)?.let { i to it.asImageBitmap() } }.toMap() }
         }
     }
 
@@ -124,13 +125,21 @@ class SketchViewModel(application: Application) : AndroidViewModel(application) 
     fun level(i: Int, change: (SketchLevel) -> SketchLevel, step: Boolean = true) =
         set(draft.copy(levels = draft.levels.mapIndexed { j, l -> if (j == i) change(l) else l }), step)
 
+    /** The ways between the rooms of storey [i] nobody drew. */
+    fun findWays(i: Int) {
+        val l = draft.levels[i]
+        val next = com.buildplan.preview.sketch.SketchRooms.linked(l)
+        if (next != l) level(i, { next })
+        word = SketchWord(if (next != l) R.string.sketch_ways_found else R.string.sketch_ways_none)
+    }
+
     fun clear() {
         job?.cancel(); working = null
         past.clear(); canUndo = false
-        draft = fresh(); picture = null; word = null
+        draft = fresh(); pictures = emptyMap(); word = null
         sheet++
         save()
-        viewModelScope.launch(Dispatchers.IO) { pictureFile.delete() }
+        viewModelScope.launch(Dispatchers.IO) { for (i in 0..2) pictureFile(i).delete() }
     }
 
     fun said() { word = null }
@@ -155,24 +164,32 @@ class SketchViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- a picture of a plan ----------------------------------------------------------------------------------------
 
-    fun read(uri: Uri) {
+    /** The plan of [storey]; the ground floor's begins a new drawing, a storey above goes on the one there is. */
+    fun read(uri: Uri, storey: Int = 0) {
         if (working != null) return
         working = SketchWork.READING
         word = null
         job = viewModelScope.launch {
             try {
                 val pixels = File(dir, "plan.rgba")
-                val bitmap = withContext(Dispatchers.IO) { try { load(uri).also { keep(it, pixels) } } catch (e: IOException) { Log.w(TAG, "no picture", e); null } catch (e: SecurityException) { null } }
+                val bitmap = withContext(Dispatchers.IO) { try { load(uri).also { keep(it, pixels, storey) } } catch (e: IOException) { Log.w(TAG, "no picture", e); null } catch (e: SecurityException) { null } }
                 if (bitmap == null) { word = SketchWord(R.string.sketch_picture_unreadable); return@launch }
                 val answer = builder.read(pixels, bitmap.width, bitmap.height)
                 remember()
                 // what was drawn before can come back, but not on this picture
-                for (i in past.indices) past[i] = past[i].copy(picture = null)
+                for (i in past.indices) past[i] = if (storey == 0) past[i].copy(picture = null) else past[i].copy(levels = past[i].levels.mapIndexed { j, l -> if (j == storey) l.copy(picture = null) else l })
                 val proposal = (answer as? SketchAnswer.Done)?.value
+                if (storey > 0) {
+                    val over = proposal?.over(draft.levels[storey - 1], bitmap.width, bitmap.height)?.takeIf { SketchHand.canStand(it.outline) }
+                    if (over != null) { draft = draft.copy(levels = draft.levels.mapIndexed { j, l -> if (j == storey) over.copy(stair = l.stair) else l }); pictures = pictures + (storey to bitmap.asImageBitmap()); save() }
+                    word = SketchWord(if (over != null) R.string.sketch_read_over else R.string.sketch_read_over_nothing)
+                    withContext(Dispatchers.IO) { pixels.delete() }
+                    return@launch
+                }
                 val on = fresh().copy(name = draft.name)
                 val next = proposal?.drawn(on, bitmap.width, bitmap.height)?.takeIf { SketchHand.canStand(it.levels[0].outline) }
                 draft = next ?: byHand(on, bitmap)
-                picture = bitmap.asImageBitmap()
+                pictures = mapOf(0 to bitmap.asImageBitmap())
                 word = SketchWord(if (next != null) R.string.sketch_read_done else R.string.sketch_read_nothing)
                 sheet++
                 save()
@@ -229,13 +246,13 @@ class SketchViewModel(application: Application) : AndroidViewModel(application) 
         return if (most <= LARGEST) w to h else (w.toLong() * LARGEST / most).toInt().coerceAtLeast(1) to (h.toLong() * LARGEST / most).toInt().coerceAtLeast(1)
     }
 
-    private fun keep(b: Bitmap, pixels: File) {
+    private fun keep(b: Bitmap, pixels: File, storey: Int) {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("no folder for the sketch")
         // ARGB_8888 lies in memory as R, G, B, A
         val all = ByteBuffer.allocate(b.byteCount)
         b.copyPixelsToBuffer(all)
         pixels.writeBytes(all.array())
-        pictureFile.outputStream().use { if (!b.compress(Bitmap.CompressFormat.PNG, 100, it)) throw IOException("the picture was not kept") }
+        pictureFile(storey).outputStream().use { if (!b.compress(Bitmap.CompressFormat.PNG, 100, it)) throw IOException("the picture was not kept") }
     }
 
     // --- the house --------------------------------------------------------------------------------------------------

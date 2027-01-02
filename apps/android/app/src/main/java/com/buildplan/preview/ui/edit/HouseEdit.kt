@@ -25,12 +25,12 @@ import kotlinx.coroutines.CoroutineScope
  * One visit to the house editor as the view model keeps it: what is in hand, and where its handles are drawn. A thing that
  * was held is edited where it was held, in the house as it is seen (1442); from above only who asked for that before.
  */
-internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val model: PreviewViewModel, target: String? = null) {
+internal class HouseEdit(editor: HouseEditor, scope: CoroutineScope, private val model: PreviewViewModel, target: String? = null, draft: Draft? = null) {
     /** The storey of the thing the visit begins with, or the lowest one: the camera can go there before the engine is up. */
     private val first: String? = model.scene?.let { s -> target?.let { s.objectById(EditPick.objectOf(it))?.levelId } ?: s.groundLevelId ?: s.levels.firstOrNull()?.id }
     val session = EditSession(editor, scope, source = { model.sourcePage }, hostsOf = { id -> model.scene?.let { EditPick.hosts(id, it) }.orEmpty() },
-        magnet = model.editSnap, onMagnet = { model.editSnap = it }, local = model.editLocal, onLocal = { model.editLocal = it }, folded = model.editFolded, onFold = { model.editFolded = it }, flat = model.editFlat && target == null, onFlat = { model.editFlat = it },
-        storey = first, standing = { model.scene }, cutOf = model::cutOf)
+        magnet = model.editSnap, onMagnet = { model.editSnap = it }, local = model.editLocal, onLocal = { model.editLocal = it }, folded = model.editFolded, onFold = { model.editFolded = it }, flat = if (draft != null) draft == Draft.PLANS else model.editFlat && target == null, onFlat = { model.editFlat = it },
+        sketched = model.editSketch, onSketch = { model.editSketch = it }, draft = draft, storey = first, standing = { model.scene }, cutOf = model::cutOf)
     val stage = HandleStage()
 
     /** The renderer has said what is under the finger: an element is taken in hand, or a place is chosen on it. */

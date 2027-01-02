@@ -81,6 +81,7 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
         val key = analyzer.autoOpen ?: return@LaunchedEffect
         analyzer.consumeAutoOpen()
         preview.refreshScenes()
+        preview.draft(key, com.buildplan.preview.ui.edit.Draft.PLANS)
         if (preview.scene == null) {
             if (preview.openKey(key)) state = ShellState()
         } else if (preview.scene?.key != key) {
@@ -124,7 +125,7 @@ fun AppShell(preview: PreviewViewModel, analyzer: AnalyzerViewModel, progress: P
         when {
             state.task == Task.SKETCH -> {
                 val sketch: SketchViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-                SketchScreen(sketch, picking = picking, onPicking = { picking = false }, onBack = { state.back()?.let { state = it } }, onOpenHouse = { key -> analyzer.refreshDownloads(); openHouse(key) })
+                SketchScreen(sketch, picking = picking, onPicking = { picking = false }, onBack = { state.back()?.let { state = it } }, onOpenHouse = { key -> analyzer.refreshDownloads(); preview.draft(key, com.buildplan.preview.ui.edit.Draft.FRONT); openHouse(key) })
             }
             state.analyzerOpen -> AnalyzerScreen(
                 model = analyzer,

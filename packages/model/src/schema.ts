@@ -965,6 +965,8 @@ export const RoofPlaneSchema = z
     downslope: Vec2Schema,
     thickness: positive,
     materialId: IdSchema.optional(),
+    /** 1444 (additive): what its underside is clad in, when it is not the covering (boards under wide eaves). */
+    soffitMaterialId: IdSchema.optional(),
   })
   .strict()
 export type RoofPlane = z.infer<typeof RoofPlaneSchema>

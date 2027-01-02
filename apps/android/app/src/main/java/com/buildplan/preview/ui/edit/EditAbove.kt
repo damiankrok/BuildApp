@@ -147,11 +147,13 @@ internal fun EditAbove(model: PreviewViewModel, scene: ModelScene, insets: Conte
     val over by remember(model) { derivedStateOf { model.overStorey } }
     val motion = LocalMotionPolicy.current
     val on = flat && over
+    val paper = flat && session?.draft != null
     val shown = animateFloatAsState(if (on) 1f else 0f, if (on) motion.enter() else motion.quickExit(), label = "aboveShown")
     val gone by remember { derivedStateOf { shown.value <= 0f } }
     val edit = last ?: return
     if (!flat && gone) return
-    Storey(model, scene, edit, names) { shown.value }
+    // A house that is not built yet is not seen before its sketch.
+    Storey(model, scene, edit, names) { if (paper) 1f else shown.value }
 }
 
 @Composable
@@ -181,7 +183,7 @@ private fun Storey(model: PreviewViewModel, scene: ModelScene, edit: HouseEdit, 
     val gap = stringResource(R.string.house_edit_gap, "%s")
     val why = session.why?.let { saidWord(EditWord.Refused(it, null)) }
     val pick = level?.rooms.orEmpty().map { r -> r.id to stringResource(R.string.house_edit_plan_pick, names[r.id] ?: EditNumbers.say("AREA", r.area)) }
-    val tops = remember(scene, session.storey) { Tops(scene, session.storey, model::cutOf) }
+    val tops = remember(scene, session.storey, session.sketched) { Tops(scene, session.storey, level = session.sketched, cutOf = model::cutOf) }
     val topsNow by rememberUpdatedState(tops)
 
     Canvas(
@@ -339,14 +341,18 @@ private fun Storey(model: PreviewViewModel, scene: ModelScene, edit: HouseEdit, 
         session.pulse
         taps.clear()
         if (strength() <= 0f) return@Canvas
+        val paper = session.sketched
+        if (paper) drawRect(SketchPaper.SHEET)
         val here = level ?: return@Canvas
+        if (paper && !model.overStorey) return@Canvas
         val sight = Over(model.statisticsProjection(size.width.roundToInt(), size.height.roundToInt()))
         val picked = session.sheet?.target?.takeIf { it == session.chosen } ?: session.chosen
         val busy = session.hold != null || session.settling != null
         val gone = session.gone
         val live = session.live
         fun lead(id: String): Vec3 = live?.lead(id, gone) ?: Vec3.ZERO
-        here.rooms.firstOrNull { it.id == picked }?.let { r -> path(r.polygon, tops.floor, Vec3.ZERO, sight)?.let { drawPath(it, Palette.Accent, 0.22f); drawPath(it, Palette.Accent, style = Stroke(2.dp.toPx())) } }
+        if (paper) SketchPaper.run { under(here, tops.usual, sight, measurer) }
+        here.rooms.firstOrNull { it.id == picked }?.let { r -> path(r.polygon, if (paper) tops.usual else tops.floor, Vec3.ZERO, sight)?.let { drawPath(it, Palette.Accent, 0.22f); drawPath(it, Palette.Accent, style = Stroke(2.dp.toPx())) } }
         // Where the thing in hand stood, for as long as it is carried.
         if (busy && picked != null) before?.walls?.firstOrNull { it.id == picked }?.let { w ->
             path(w.polygon, tops.of(w.id), Vec3.ZERO, sight)?.let { drawPath(it, WAS, style = Stroke(1.6.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))) }
@@ -356,13 +362,14 @@ private fun Storey(model: PreviewViewModel, scene: ModelScene, edit: HouseEdit, 
             val p = path(w.polygon, tops.of(w.id), lead(w.id), sight) ?: continue
             val lit = w.id == picked
             val stops = session.blocked && (w.id == wall || lit)
-            drawPath(p, if (stops) BLOCKED else if (lit) Palette.Accent else CUT, if (lit || stops) 0.95f else if (w.low) 0.25f else 0.82f)
-            drawPath(p, if (lit) Color.Black else Color.White, if (lit) 0.6f else 0.5f, Stroke(1.dp.toPx()))
+            drawPath(p, if (stops) BLOCKED else if (lit) Palette.Accent else CUT, if (lit || stops) 0.95f else if (w.low) 0.25f else if (paper) 1f else 0.82f)
+            if (!paper || lit) drawPath(p, if (lit) Color.Black else Color.White, if (lit) 0.6f else 0.5f, Stroke(1.dp.toPx()))
         }
         for (o in here.openings) {
             val y = tops.of(o.wallId)
             val by = lead(o.id)
             val lit = o.id == picked
+            if (paper) { SketchPaper.run { opening(o, y, by, sight, if (session.blocked && lit) BLOCKED else if (lit) Palette.Accent else null) }; continue }
             for (q in o.quads) path(q, y, by, sight)?.let { p ->
                 drawPath(p, if (session.blocked && lit) BLOCKED else if (lit) Palette.Accent else if (o.kind in GLAZED) GLASS else DOOR)
                 drawPath(p, Color.Black, 0.6f, Stroke(1.dp.toPx()))
@@ -393,7 +400,7 @@ private fun Storey(model: PreviewViewModel, scene: ModelScene, edit: HouseEdit, 
         val grab = if (busy || session.page != EditPage.Sheet) null else FlatHandles.carrier(session.handles)
         grab?.let { h -> arrows(h, sight, tops.of(EditPick.objectOf(session.chosen ?: "")), taps) }
         if (!busy && session.ends) for ((h, p) in ends(session, sight, tops, OUT.toPx())) knob(p, taps, h)
-        rooms(here, before, picked, names, tops.floor, sight, measurer, busy, taps)
+        rooms(here, before, picked, names, if (paper) tops.usual else tops.floor, sight, measurer, busy, taps, paper)
         if (!busy && session.page == EditPage.Sheet) tapes(session, tops, sight, measurer, taps)
         stroke?.let { (a, b) -> val p = sight.at(a); val r = sight.at(b); if (p != null && r != null) { drawLine(Color.Black, p, r, 5.dp.toPx(), StrokeCap.Round, alpha = 0.5f); drawLine(Palette.Accent, p, r, 3.dp.toPx(), StrokeCap.Round) } }
         (session.page as? EditPage.Place)?.start?.takeIf { stroke == null }?.let { sight.at(it) }?.let { drawCircle(Palette.Accent, 6.dp.toPx(), it) }
@@ -407,14 +414,14 @@ private fun Storey(model: PreviewViewModel, scene: ModelScene, edit: HouseEdit, 
 }
 
 /** How high the walls of the open storey are seen: a touch is meant for their tops. */
-internal class Tops(private val scene: ModelScene, storey: String?, private val cutOf: (String) -> Double?) {
+internal class Tops(private val scene: ModelScene, storey: String?, /** On paper everything is drawn in one plane. */ private val level: Boolean = false, private val cutOf: (String) -> Double?) {
     val floor: Double = scene.levels.firstOrNull { it.id == storey }?.elevation ?: scene.bounds.min.y
     private val known = HashMap<String, Double>()
     /** The height most walls of it end at. */
     val usual: Double = scene.objects.filter { it.kind == "wall" && it.levelId == storey && it.hasGeometry }.map { top(it.id) }.sorted().let { if (it.isEmpty()) floor + USUAL_M else it[it.size / 2] }
 
     /** A gable goes up to a point: it is touched where its ends are, as high as the walls beside it. */
-    fun of(id: String): Double = known.getOrPut(id) { top(id).let { if (it > usual + GABLE_M) usual else it } }
+    fun of(id: String): Double = if (level) usual else known.getOrPut(id) { top(id).let { if (it > usual + GABLE_M) usual else it } }
 
     private fun top(id: String): Double {
         val o = scene.objectById(id)?.takeIf { it.hasGeometry } ?: return floor + USUAL_M
@@ -436,9 +443,9 @@ private class Tapes {
     }.minByOrNull { apart(it.second.center, p) }?.first
 }
 
-private fun at(p: DrawnPoint, y: Double, by: Vec3) = Vec3(p.x + by.x, y + by.y, ModelFrame.z(p.z) + by.z)
+internal fun at(p: DrawnPoint, y: Double, by: Vec3) = Vec3(p.x + by.x, y + by.y, ModelFrame.z(p.z) + by.z)
 
-private fun path(p: List<DrawnPoint>, y: Double, by: Vec3, sight: Over): Path? {
+internal fun path(p: List<DrawnPoint>, y: Double, by: Vec3, sight: Over): Path? {
     if (p.size < 3) return null
     val out = Path()
     for ((i, q) in p.withIndex()) (sight.at(at(q, y, by)) ?: return null).let { if (i == 0) out.moveTo(it.x, it.y) else out.lineTo(it.x, it.y) }
@@ -526,7 +533,7 @@ private fun DrawScope.said(words: String, finger: Offset, blocked: Boolean, meas
 }
 
 /** What each room is and how large, on its floor. While a wall is carried, only those that change: how large, and by how much. */
-private fun DrawScope.rooms(level: DrawnLevel, before: DrawnLevel?, picked: String?, names: Map<String, String>, floor: Double, sight: Over, measurer: TextMeasurer, busy: Boolean, taps: Tapes) {
+private fun DrawScope.rooms(level: DrawnLevel, before: DrawnLevel?, picked: String?, names: Map<String, String>, floor: Double, sight: Over, measurer: TextMeasurer, busy: Boolean, taps: Tapes, paper: Boolean = false) {
     val was = before?.rooms.orEmpty().associateBy { it.id }
     for (r in level.rooms) {
         val old = was[r.id]?.area
@@ -535,7 +542,9 @@ private fun DrawScope.rooms(level: DrawnLevel, before: DrawnLevel?, picked: Stri
         if (w < 26.dp.toPx() || h < 16.dp.toPx()) continue
         val c = sight.at(at(r.at, floor, Vec3.ZERO)) ?: continue
         val most = (w * 0.94f).roundToInt().coerceAtLeast(1)
-        val ink = Color.White
+        // On paper a name is written on it; what changes under the finger is still said on a plate.
+        val bare = paper && !changing
+        val ink = if (bare) SketchPaper.INK else Color.White
         val name = if (busy) null else names[r.id]?.let { measurer.measure(it, TextStyle(color = ink, fontFamily = MeasureFamily, fontSize = 12.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center), TextOverflow.Ellipsis, maxLines = if (h > 64.dp.toPx()) 2 else 1, constraints = Constraints(maxWidth = most)) }
         val words = EditNumbers.say("AREA", r.area) + if (changing && old != null) " (${difference(r.area - old)})" else ""
         val area = measurer.measure(words, TextStyle(color = if (changing) Palette.Accent else ink, fontFamily = MeasureFamily, fontSize = if (changing || r.id == picked) 17.sp else 14.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
@@ -547,7 +556,7 @@ private fun DrawScope.rooms(level: DrawnLevel, before: DrawnLevel?, picked: Stri
         val tall = lines.sumOf { it.size.height } + pad
         val plate = Rect(c.x - wide / 2, c.y - tall / 2, c.x + wide / 2, c.y + tall / 2)
         val seen = if (busy && !changing) 0.4f else 1f
-        drawRoundRect(PLATE, plate.topLeft, plate.size, CornerRadius(9.dp.toPx()), alpha = 0.72f * seen)
+        if (!bare) drawRoundRect(PLATE, plate.topLeft, plate.size, CornerRadius(9.dp.toPx()), alpha = 0.72f * seen)
         var y = plate.top + pad / 2
         for (l in lines) { drawText(l, topLeft = Offset(c.x - l.size.width / 2f, y), alpha = seen); y += l.size.height }
         taps.add(null, plate)

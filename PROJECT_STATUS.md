@@ -13,7 +13,12 @@
 ## Current summary (read first)
 
 - **iPhone, odłożony przez OWNER-a**. `apps/ios`: ten sam kod aplikacji kompiluje się dla iOS, dom rysuje Filament przez Metal, silnik edycji działa w ukrytej
-  stronie. Całej aplikacji jeszcze nie zbudowano ani nie uruchomiono, bo potrzebny jest Mac. Opis i stan: `docs/IOS.md`.
+  stronie (ostatnia kompilacja przy 1443). Całej aplikacji jeszcze nie zbudowano ani nie uruchomiono, bo potrzebny jest Mac. Opis i stan: `docs/IOS.md`.
+- **Android 1444**. Dom edytuje się także jako szkic na papierze: „Szkic | Z góry | Cały dom”. Po analizie linku najpierw są szkice
+  pięter do zatwierdzenia lub poprawienia, potem front i dach, na końcu budowa. Front ma sześć form, okap trzy, także na gotowym domu.
+  Rzut ze zdjęcia dostaje drzwi i przejścia tam, gdzie kończą się ściany, więc dzieli się na pomieszczenia; każde ma kolor i pole.
+  Schody można wstawić przy jednym rzucie (piętro powstaje samo), a piętro ma własny rzut ze zdjęcia albo ściany z dołu.
+  Deszcz zbiera się w wyrzeźbionych dołkach. Raport: `stage-reports/MARCOWKI_ANDROID_1444_SZKIC_I_FRONT.md`.
 - **Android 1443**. Budowa idzie w kolejności: wykop, szalunek, gotowe zbrojenie, zalanie, rozdeskowanie, ocieplenie, zasypka, płyta,
   ściany, strop, piętro. Nic się nie rozświetla przy pojawianiu, nad betonem nie ma desek, stal jest grubsza. Ekran trzyma pełną
   częstotliwość do końca budowy, a ogród przygotowuje się w tle. iPhone odłożony decyzją OWNER-a.

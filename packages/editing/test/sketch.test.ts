@@ -144,3 +144,28 @@ describe('a house from a sketch', () => {
     }
   })
 })
+
+describe('ways between rooms', () => {
+  it('a wall carried on over a gap with a way in it parts the storey into rooms (1444)', () => {
+    const built = buildSketch({
+      schema: SKETCH_SCHEMA, schemaVersion: 1, id: 'szkic-gaps', name: 'Dom',
+      storeys: [
+        {
+          outline: [{ x: 0, z: 0 }, { x: 12, z: 0 }, { x: 12, z: 9 }, { x: 0, z: 9 }],
+          partitions: [
+            { a: { x: 0.42, z: 4.5 }, b: { x: 5, z: 4.5 } }, { a: { x: 6, z: 4.5 }, b: { x: 11.58, z: 4.5 } }, { a: { x: 8, z: 4.5 }, b: { x: 8, z: 2.4 } },
+            { a: { x: 5, z: 4.5 }, b: { x: 6, z: 4.5 } }, { a: { x: 8, z: 2.4 }, b: { x: 8, z: 0.42 } },
+          ],
+          openings: [{ kind: 'DOOR', at: { x: 5.5, z: 4.5 }, width: 0.9 }, { kind: 'PASSAGE', at: { x: 8, z: 1.41 }, width: 1.68 }],
+          stair: { at: { x: 1, z: 5.2 }, direction: 'PLUS_X' },
+        },
+        { outline: [{ x: 0, z: 0 }, { x: 12, z: 0 }, { x: 12, z: 9 }, { x: 0, z: 9 }] },
+      ],
+      roof: { kind: 'GABLE', pitch: 38 },
+    } as HouseSketch)
+    if (!built.ok) throw new Error(JSON.stringify(built.refusal))
+    expect(built.notices).toEqual([])
+    expect(built.model.rooms.filter((r) => r.levelId === 'lvl-0').length).toBe(3)
+    expect(built.model.stairs.length).toBe(1)
+  })
+})

@@ -36,7 +36,7 @@ import { besideStack, compileBalcony, compileBalconyParts, compileChimney, compi
 import { compileRoofTriangles, compileRooflightFill, roofBreaksAlong, roofGeometry, type RoofGeometry } from './roof-compiler.js'
 import { compilePlaneRoofAssembly, compileRoofAssembly } from './roof-assembly.js'
 import { compileStair, compileStairBalustrade } from './stair-compiler.js'
-import { facesFinished, finished as coloured, type FacePart } from './side-finishes.js'
+import { facesFinished, facing, finished as coloured, type FacePart } from './side-finishes.js'
 import { compileSurfaceRegion, revealLinings } from './surface-regions.js'
 import { compileLinearSolid } from './linear-solids.js'
 import { leaned, leaningTop } from './lean.js'
@@ -614,7 +614,9 @@ export function compileBuilding(model: CanonicalBuildingModel, given: { /** Whoe
       continue
     }
     const owner = roofOfPlane.get(plane.id)
-    meshes.push({ objectId: owner ?? plane.id, objectKind: owner ? 'roof' : 'roofPlane', part: 'ROOF_PLANE', levelId: plane.levelId, solidId: plane.id, structural: true, materialId: materialOf(plane), triangles: r.triangles })
+    const under = plane.soffitMaterialId ? r.triangles.filter((t) => facing(t).y < -0.08) : []
+    const over = under.length > 0 ? r.triangles.filter((t) => !under.includes(t)) : r.triangles
+    for (const [materialId, triangles] of [[materialOf(plane), over], [plane.soffitMaterialId, under]] as const) if (materialId && triangles.length > 0) meshes.push({ objectId: owner ?? plane.id, objectKind: owner ? 'roof' : 'roofPlane', part: 'ROOF_PLANE', levelId: plane.levelId, solidId: plane.id, structural: true, materialId, triangles })
     for (const o of openings) {
       const reveal = r.reveals.get(o.id)
       if (!reveal) {

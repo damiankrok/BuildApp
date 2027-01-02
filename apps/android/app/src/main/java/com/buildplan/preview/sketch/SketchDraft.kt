@@ -52,13 +52,17 @@ data class SketchLevel(
     val openings: List<SketchOpening> = emptyList(),
     /** Up to the storey above, or to the attic. */
     val stair: SketchStair? = null,
+    /** The picture of an upper storey's own plan; the ground floor's is the draft's. */
+    val picture: SketchPicture? = null,
 )
 
 enum class SketchRoof(val pitch: Int, val pitches: IntRange) { GABLE(38, 15..55), HIP(28, 12..50), SHED(12, 3..35), FLAT(0, 0..0) }
 
 /** The picture of a plan under the drawing: its lower left corner stands at ([x], [z]) once it is turned back by [turned] degrees about its middle. */
 @Serializable
-data class SketchPicture(val width: Int, val height: Int, val metresPerPixel: Double, val x: Double, val z: Double, val turned: Double = 0.0)
+data class SketchPicture(val width: Int, val height: Int, val metresPerPixel: Double, val x: Double, val z: Double, val turned: Double = 0.0) {
+    fun scaled(by: Double) = copy(metresPerPixel = metresPerPixel * by, x = x * by, z = z * by)
+}
 
 /** A house as its owner draws it. Everything the engine is not told it takes as usual and calls an assumption. */
 @Serializable
@@ -99,14 +103,16 @@ data class SketchDraft(
         }
     }
 
+    fun pictureOf(storey: Int): SketchPicture? = if (storey == 0) picture else levels.getOrNull(storey)?.picture
+
     val attic: Boolean get() = knee != null && roof != SketchRoof.FLAT
 
     /** Everything drawn made [by] times as large: one length of a plan is known, so all are. */
     fun scaled(by: Double): SketchDraft {
         fun s(p: SketchPoint) = p * by
         return copy(
-            levels = levels.map { l -> l.copy(outline = l.outline.map(::s), walls = l.walls.map { SketchWall(s(it.a), s(it.b), it.thickness?.times(by)) }, openings = l.openings.map { it.copy(at = s(it.at), width = it.width * by) }, stair = l.stair?.let { it.copy(at = s(it.at)) }) },
-            picture = picture?.let { it.copy(metresPerPixel = it.metresPerPixel * by, x = it.x * by, z = it.z * by) },
+            levels = levels.map { l -> l.copy(outline = l.outline.map(::s), walls = l.walls.map { SketchWall(s(it.a), s(it.b), it.thickness?.times(by)) }, openings = l.openings.map { it.copy(at = s(it.at), width = it.width * by) }, stair = l.stair?.let { it.copy(at = s(it.at)) }, picture = l.picture?.scaled(by)) },
+            picture = picture?.scaled(by),
         )
     }
 
@@ -370,6 +376,13 @@ object SketchHand {
     }
 
     fun addWall(l: SketchLevel, w: SketchWall) = l.copy(walls = l.walls + w)
+
+    /** Without wall [i], and without what stood in it. */
+    fun removeWall(l: SketchLevel, i: Int): SketchLevel {
+        val all = hosts(l)
+        val gone = all[l.outline.size + i]
+        return l.copy(walls = l.walls.filterIndexed { j, _ -> j != i }, openings = l.openings.filterNot { o -> o.kind.within && all.filter { if (it.outside) o.kind.outside else true }.minByOrNull { it.distance(o.at) } === gone })
+    }
 
     /** Wall [i] across itself to [to]; the walls that ended on it follow. */
     fun moveWall(l: SketchLevel, i: Int, to: SketchPoint): SketchLevel {

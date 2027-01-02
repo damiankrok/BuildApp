@@ -30,7 +30,7 @@ function lie(p: WallPanel) {
 }
 
 /** The panel between two ends of its middle line. */
-function between(like: WallPanel, a: Vec2, b: Vec2, base: number, height: number, thickness: number): WallPanel {
+export function between(like: WallPanel, a: Vec2, b: Vec2, base: number, height: number, thickness: number): WallPanel {
   const u = unit2(sub2(b, a))
   const L = r6(len2(sub2(b, a)))
   const out = { x: u.z, z: -u.x }

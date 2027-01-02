@@ -16,6 +16,7 @@
     <string name="edit_kinds_PASSAGE">Przejście</string>
     <string name="edit_kinds_ROOFLIGHT">Okno dachowe</string>
     <string name="edit_kinds_ROOF">Dach</string>
+    <string name="edit_kinds_FRONT">Front i dach</string>
     <string name="edit_kinds_ROOF_PLANE">Połać dachu</string>
     <string name="edit_kinds_DORMER">Jaskółka</string>
     <string name="edit_kinds_CHIMNEY">Komin</string>
@@ -120,6 +121,8 @@
     <string name="edit_params_edge6">Krawędź</string>
     <string name="edit_params_edge7">Krawędź</string>
     <string name="edit_params_edge8">Krawędź</string>
+    <string name="edit_params_front">Front domu</string>
+    <string name="edit_params_eaves">Okap</string>
     <string name="edit_params_roofShape">Kształt dachu</string>
     <string name="edit_params_zoneShape">Kształt części</string>
     <string name="edit_params_joint">Połączenie</string>
@@ -190,6 +193,15 @@
     <string name="edit_options_legs_LEFT">Lewa</string>
     <string name="edit_options_legs_RIGHT">Prawa</string>
     <string name="edit_options_legs_NONE">Bez nóg</string>
+    <string name="edit_options_front_PLAIN">Gładka ściana</string>
+    <string name="edit_options_front_FRAME">Gruba rama</string>
+    <string name="edit_options_front_DEEP_FRAME">Głęboka rama</string>
+    <string name="edit_options_front_RAKES">Pasy pod dachem</string>
+    <string name="edit_options_front_PORTAL">Portal na parterze</string>
+    <string name="edit_options_front_PILLARS">Zadaszenie na słupach</string>
+    <string name="edit_options_eaves_FLUSH">Bez okapu</string>
+    <string name="edit_options_eaves_OPEN">Zwykły okap</string>
+    <string name="edit_options_eaves_SOFFIT">Szeroki z podbitką</string>
     <string name="edit_options_roofShape_GABLE">Dwuspadowy</string>
     <string name="edit_options_roofShape_SHED">Jednospadowy</string>
     <string name="edit_options_roofShape_FLAT">Płaski</string>
@@ -419,6 +431,14 @@
     <string name="edit_checks_STAIRS">Schody: liczba stopni i wysokość nad głową.</string>
     <string name="edit_checks_CHIMNEY">Komin stoi inaczej: przewody i przejście przez dach.</string>
     <string name="house_edit_stands">Cały dom</string>
+    <string name="house_edit_drawn">Szkic</string>
+    <string name="house_edit_front">Front i dach</string>
+    <string name="house_edit_side_front">Przód</string>
+    <string name="house_edit_side_right">Prawa strona</string>
+    <string name="house_edit_side_rear">Tył</string>
+    <string name="house_edit_side_left">Lewa strona</string>
+    <string name="house_edit_approve">Zatwierdź piętro</string>
+    <string name="house_edit_build">Zbuduj dom</string>
     <string name="house_edit_lies">Z góry</string>
     <string name="house_edit_plan">Piętro z góry</string>
     <string name="house_edit_ends">Długość</string>

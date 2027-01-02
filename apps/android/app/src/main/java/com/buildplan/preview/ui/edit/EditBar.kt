@@ -85,7 +85,7 @@ internal fun storeyNames(scene: ModelScene): Map<String, String> = scene.levels.
 /** At the head of the screen while the house is edited: the whole house or one storey of it from above, and from above the storeys. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun BoxScope.EditBar(session: EditSession, scene: ModelScene, progress: () -> Float) {
+internal fun BoxScope.EditBar(session: EditSession, scene: ModelScene, onSide: (String) -> Unit, onBuild: () -> Unit, progress: () -> Float) {
     val motion = LocalMotionPolicy.current
     val speak = LocalTouchSound.current
     val sides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal
@@ -93,12 +93,13 @@ internal fun BoxScope.EditBar(session: EditSession, scene: ModelScene, progress:
         .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }, verticalArrangement = Arrangement.spacedBy(Space.s)) {
         // "Dopasuj" and the menu keep the end of the row.
         Row(Modifier.padding(end = Sizes.touch * 2 + Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
-            EditPane(session) {
+            if (session.draft != null) DraftNext(session, scene, onSide, onBuild)
+            else EditPane(session) {
                 Row(Modifier.selectableGroup()) {
-                    for ((flat, word) in listOf(true to R.string.house_edit_lies, false to R.string.house_edit_stands)) {
-                        val on = session.flat == flat
+                    for ((how, word) in listOf(Seen.SKETCH to R.string.house_edit_drawn, Seen.ABOVE to R.string.house_edit_lies, Seen.WHOLE to R.string.house_edit_stands)) {
+                        val on = session.seen == how
                         Box(Modifier.heightIn(min = Sizes.touch).clip(RoundedCornerShape(Radius.pill)).background(if (on) glassWash() else Color.Transparent)
-                            .selectable(on, role = Role.RadioButton) { speak(Touch.SWITCH); session.lie(flat) }.padding(horizontal = Space.l), contentAlignment = Alignment.Center) {
+                            .selectable(on, role = Role.RadioButton) { speak(Touch.SWITCH); session.see(how) }.padding(horizontal = Space.m), contentAlignment = Alignment.Center) {
                             Text(stringResource(word), color = if (on) glassAccent() else glassInk(), style = MaterialTheme.typography.titleSmall, maxLines = 1)
                         }
                     }
@@ -107,12 +108,47 @@ internal fun BoxScope.EditBar(session: EditSession, scene: ModelScene, progress:
         }
         val levels = session.plan?.levels.orEmpty()
         val names = storeyNames(scene)
-        AnimatedVisibility(session.flat && levels.size > 1, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
+        val side = EditPick.sideOf(session.chosen)
+        if (session.draft != null) {
+            // What is approved and what comes next, each a tap away.
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                if (session.draft == Draft.PLANS) for (l in levels.filter(::drawn)) PillChip(names[l.id] ?: l.name.orEmpty(), session.flat && l.id == session.storey, { session.sheetOf(l.id) })
+                if (session.draft == Draft.PLANS) PillChip(stringResource(R.string.house_edit_front), !session.flat, { session.sheetOf(null); onSide(EditPick.FRONT_SIDE) })
+            }
+        } else AnimatedVisibility(!session.flat && side == null && !session.painting && session.page == EditPage.Sheet, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
+            PillChip(stringResource(R.string.house_edit_front), false, { session.front(EditPick.FRONT_SIDE); onSide(EditPick.FRONT_SIDE) })
+        }
+        AnimatedVisibility(!session.flat && side != null, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                for (s in EditPick.SIDES) PillChip(stringResource(SIDE_WORDS.getValue(s)), s == side, { session.front(s); onSide(s) })
+            }
+        }
+        AnimatedVisibility(session.draft == null && session.flat && levels.size > 1, enter = fadeIn(motion.enter()), exit = fadeOut(motion.quickExit())) {
             FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 for (l in levels) PillChip(names[l.id] ?: l.name.orEmpty(), l.id == session.storey, { session.show(l.id) })
             }
         }
     }
+}
+
+private val SIDE_WORDS = mapOf("minZ" to R.string.house_edit_side_front, "maxX" to R.string.house_edit_side_right, "maxZ" to R.string.house_edit_side_rear, "minX" to R.string.house_edit_side_left)
+
+/** A storey with anything on it to approve: the one under a bare attic roof has nothing. */
+private fun drawn(l: com.buildplan.preview.edit.DrawnLevel) = l.walls.isNotEmpty() || l.rooms.isNotEmpty()
+
+/** The one step on from a sheet of a house that is not built yet: the next storey, its front and roof, the building. */
+@Composable
+private fun DraftNext(session: EditSession, scene: ModelScene, onSide: (String) -> Unit, onBuild: () -> Unit) {
+    val storeys = session.plan?.levels.orEmpty().filter(::drawn)
+    val at = storeys.indexOfFirst { it.id == session.storey }
+    val word = if (!session.flat) R.string.house_edit_build else R.string.house_edit_approve
+    MainButton(stringResource(word), {
+        when {
+            !session.flat -> onBuild()
+            at >= 0 && at + 1 < storeys.size -> session.sheetOf(storeys[at + 1].id)
+            else -> { session.sheetOf(null); onSide(EditPick.FRONT_SIDE) }
+        }
+    }, enabled = !session.flat || storeys.isNotEmpty())
 }
 
 /** Glass over the house; a plain dark pane over what is drawn on the open storey, which is not behind the glass. */

@@ -6,6 +6,7 @@ import { allObjectIds, findObject, type CanonicalBuildingModel, type Evidence } 
 import { checked } from './check.js'
 import type { EditResult, KindEditor } from './editor.js'
 import { withSerial } from './ids.js'
+import { isFront } from './fronts.js'
 import { FACE, faceOf, objectOf } from './faces.js'
 import { bandsKept, isScope, paintedAcross, sidesTidied } from './facades.js'
 import type { Edit } from './protocol.js'
@@ -46,7 +47,7 @@ function run(model: CanonicalBuildingModel, edit: Edit): EditResult {
     const addition = ADDITIONS.find((a) => a.code === edit.what && a.fits(model, host))
     return addition ? addition.add(model, edit) : refuse('NOT_EDITABLE', host ?? undefined)
   }
-  if (!findObject(model, objectOf(edit.target))) return refuse('UNKNOWN_TARGET', edit.target)
+  if (!isFront(edit.target) && !findObject(model, objectOf(edit.target))) return refuse('UNKNOWN_TARGET', edit.target)
   if (edit.type === 'PAIR') return edit.with && !findObject(model, objectOf(edit.with)) ? refuse('UNKNOWN_TARGET', edit.with) : paired(model, editorOf, objectOf(edit.target), edit.with ? objectOf(edit.with) : null)
   const editor = editorOf(model, edit.target)
   if (!editor) return refuse('NOT_EDITABLE', edit.target)

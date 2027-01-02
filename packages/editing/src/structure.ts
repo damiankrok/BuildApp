@@ -619,4 +619,26 @@ export const CANOPY_ADDITION: Addition = {
   },
 }
 
+/** A plate from [t0] to [t1] along [wall], as high over the ground floor as nothing stands in its way. */
+export function platedFront(m: Model, wall: Wall, t0: number, t1: number, depth: number, thickness: number, materialId: string): EditResult {
+  const level = groundLevel(m)
+  if (!level) return refuse('INVALID_MODEL')
+  const face = { wall, n: wallNormal(wall), u: unit2(sub2(wall.end, wall.start)) }
+  const next = m.levels.map((l) => l.elevation).filter((e) => e > level.elevation + 2).sort((a, b) => a - b)[0]
+  const foot = groundAt(m, add2(add2(wall.start, face.u, (t0 + t1) / 2), face.n, 0.5), level.elevation + 0.3)
+  const heights = [...(next === undefined ? [] : [next, next + 0.15, next - 0.15]), foot + 3, foot + 2.85, foot + 2.7, foot + 2.55, foot + 2.4]
+  const [id, group] = [freshId(m, 'platform', 'canopy'), freshId(m, 'assembly', 'canopy')]
+  let why: EditResult = refuse('NO_ROOM', wall.id)
+  for (const y of heights) {
+    const plate: Platform = { id, levelId: level.id, role: 'UNKNOWN_PLATFORM', polygon: against(face, t0, t1, depth).map((p) => ({ x: r6(p.x), z: r6(p.z) })), topOffset: r6(y - level.elevation), thickness, materialId, hostWallIds: [wall.id] }
+    const out: Model = { ...put(m, 'platforms', plate), assemblies: [...m.assemblies, { id: group, kind: 'CANOPY', quality: 'COMPLETE', hostIds: [wall.id], supportIds: [], beamIds: [], slabId: id, openSides: openSides(face.n), usage: 'ENTRANCE' } as Model['assemblies'][number]] }
+    const hit = plateHit(out, floorOf(out, id) as Floor)
+    if (hit) { why = { ok: false, refusal: hit }; continue }
+    const done = settle(out, { select: group })
+    if (done.ok) return done
+    why = done
+  }
+  return why
+}
+
 const openSides = (n: Vec2): Array<'MIN_X' | 'MAX_X' | 'MIN_Z' | 'MAX_Z'> => ([['MIN_X', { x: -1, z: 0 }], ['MAX_X', { x: 1, z: 0 }], ['MIN_Z', { x: 0, z: -1 }], ['MAX_Z', { x: 0, z: 1 }]] as const).flatMap(([k, d]) => (dot2(d, n) > -0.5 ? [k] : []))

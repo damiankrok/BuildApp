@@ -33,11 +33,12 @@ import {
 import type { EditResult, Values } from './editor.js'
 import { dormerOf } from './dormers.js'
 import { tidy } from './plan.js'
+import type { EditParam } from './protocol.js'
 import { covers, dropRoofOpenings, hostFor, meetsRoof, putRoofOpening, recutChimney } from './roof-carry.js'
 import { planesFromRoof } from './roof-planes.js'
 import { rework, settleRoofs, type Reworked } from './roof-rework.js'
 import { dormerPlanes, edgesAt, isRidge, liftPlane, netOf, roofGroupOf, samePlane, solveNet, turnPlane, wallNormal, wallsUnder, type Net, type NetEdge } from './roof-net.js'
-import { DOWN, add2, at3, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, num, paint, put, rad, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec, type Snap } from './roof-kit.js'
+import { DOWN, add2, at3, deg, dot2, drop, editorOf, elevationOf, len2, lookParams, materialFor, num, paint, prune, put, rad, refuse, settle, sub2, unit2, type Finish, type HandleSpec, type Model, type NumberSpec, type Snap } from './roof-kit.js'
 
 export const ROOF_FINISHES: readonly Finish[] = ['TILE_FLAT', 'TILE_PROFILED', 'STANDING_SEAM', 'METAL', 'MEMBRANE']
 /** What a flat roof is covered with: no tile lies on one. What it wears already stays among them. */
@@ -674,7 +675,7 @@ export const PITCHED_ROOF_EDITOR = editorOf({
       kind: 'ROOF',
       name: name ?? null,
       numbers,
-      others: [...(plain ? [{ key: 'roofShape', group: 'SHAPE' as const, type: 'CHOICE' as const, value: plain.shape, options: shapesFor(plain) }] : []), ...lookParams(model, mat, ROOF_FINISHES)],
+      others: [...eavesParam(model, got.ids, sides), ...(plain ? [{ key: 'roofShape', group: 'SHAPE' as const, type: 'CHOICE' as const, value: plain.shape, options: shapesFor(plain) }] : []), ...lookParams(model, mat, ROOF_FINISHES)],
       handles,
       skip: [...got.ids, id],
     }
@@ -683,9 +684,47 @@ export const PITCHED_ROOF_EDITOR = editorOf({
     // the look of a roof is no reason to state it anew
     const whole = m.roofs.find((r) => r.id === id)
     if (whole && Object.keys(values).every((k) => k === 'colour' || k === 'finish')) return settle(paintWhole(m, whole, values))
-    return applyPitched(m, id, values)
+    return typeof values.eaves === 'string' ? applyEaves(m, id, values) : applyPitched(m, id, values)
   },
 })
+
+export type Eaves = 'FLUSH' | 'OPEN' | 'SOFFIT'
+/** How far the roof runs out over its walls in each, most wanted first: round a court there may be room for less. */
+const EAVES_M: Record<Eaves, readonly number[]> = { FLUSH: [0], OPEN: [0.5, 0.35, 0.2], SOFFIT: [0.8, 0.6, 0.45, 0.3, 0.2] }
+
+const eavesParam = (m: Model, ids: readonly string[], sides: readonly Side[]): EditParam[] => {
+  const over = sides.filter((s) => s.eave && s.key.startsWith('overhang')).map((s) => s.overhang)
+  if (over.length === 0) return []
+  const value: Eaves = Math.max(...over) < 0.08 ? 'FLUSH' : m.roofPlanes.some((p) => ids.includes(p.id) && p.soffitMaterialId) ? 'SOFFIT' : 'OPEN'
+  return [{ key: 'eaves', group: 'SHAPE', type: 'CHOICE', value, options: ['FLUSH', 'OPEN', 'SOFFIT'] }]
+}
+
+/** The edge of the roof as a whole: cut off at the walls, run out over them, or run out wide with boards under it. */
+function applyEaves(m: Model, id: string, { eaves, ...rest }: Values): EditResult {
+  const got = asPlanes(m, id)
+  const wanted = EAVES_M[eaves as Eaves]
+  if (!got || !wanted) return refuse('NOT_EDITABLE', id)
+  // a gable that stands in a frame keeps the depth of it
+  const framed = (s: Side): boolean => m.wallPanels.some((p) => {
+    const u = unit2(sub2(p.end, p.start))
+    return p.role === 'GABLE_FRAME' && s.edges.some((e) => dot2({ x: u.z, z: -u.x }, e.out) > 0.999 && Math.abs(dot2(sub2(p.start, e.a), e.out)) < 0.3)
+  })
+  const sides = sidesOf(got.model, netOf(planesOf(got.model, got.ids))).filter((s) => s.key.startsWith('overhang') && !framed(s))
+  let done: EditResult = refuse('ROOF_WOULD_BREAK', id)
+  for (const far of wanted) {
+    done = applyPitched(m, id, { ...rest, ...Object.fromEntries(sides.filter((s) => Math.abs(s.overhang - far) > 1e-4).map((s) => [s.key, far])) })
+    if (done.ok) break
+  }
+  if (!done.ok) return done
+  let out = done.model
+  const ids = roofOf(out, out.roofPlanes.some((p) => p.id === id) || out.assemblies.some((a) => a.id === id) ? id : (got.ids.find((x) => out.roofPlanes.some((p) => p.id === x)) ?? id))
+  const planes = out.roofPlanes.filter((p) => ids.includes(p.id))
+  if (eaves === 'SOFFIT') {
+    const boards = materialFor(out, undefined, { colour: '#a9835c', finish: 'TIMBER_HORIZONTAL' })
+    out = put(boards.model, 'roofPlanes', ...planes.map((p) => ({ ...p, soffitMaterialId: p.soffitMaterialId ?? boards.id })))
+  } else out = prune(put(out, 'roofPlanes', ...planes.map(({ soffitMaterialId: _, ...p }) => p)))
+  return settle(out)
+}
 
 const shapesFor = (p: Plain): Shape[] => {
   const [w, d] = [p.rect.maxX - p.rect.minX, p.rect.maxZ - p.rect.minZ]

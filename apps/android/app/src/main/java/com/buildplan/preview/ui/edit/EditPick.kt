@@ -10,6 +10,15 @@ import kotlin.math.max
 
 /** What one touch on the house may mean, nearest first; the same spot touched again goes on to the next. */
 internal object EditPick {
+    /** Before a side of the whole house, by the way it looks: its front and the roof over it in one sheet. */
+    const val FRONT = "front:"
+    const val FRONT_SIDE = "minZ"
+    /** The sides, and where the camera stands for each: a little aside, so what stands out of it is seen to. */
+    private val YAWS = linkedMapOf(FRONT_SIDE to 25.0, "maxX" to 115.0, "maxZ" to 205.0, "minX" to 295.0)
+    val SIDES: Collection<String> get() = YAWS.keys
+    fun yawOf(side: String): Double? = YAWS[side]
+    fun sideOf(id: String?): String? = id?.takeIf { it.startsWith(FRONT) }?.removePrefix(FRONT)
+
     /**
      * @param picked what the renderer found under the finger
      * @param shown the elements in the picture

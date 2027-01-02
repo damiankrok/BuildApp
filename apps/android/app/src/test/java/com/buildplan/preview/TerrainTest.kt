@@ -190,6 +190,25 @@ class TerrainTest {
         Garden.build(scene, p)!!
     }
 
+    /** OWNER (1444): "dlaczego przy deszczu woda nie osiada w kałużach w naturalnych dołkach w działce jak zrobię rzeźbieniem". */
+    @Test fun rainStandsInADugHollow() {
+        val s = PlotSession(line, plain)
+        val at = (0..40).flatMap { i -> (0..40).map { k -> Vec3(-plain.west + plain.width * i / 40, 0.0, -plain.rear + plain.depth * k / 40) } }
+            .filter { plain.inside(it.x, it.z, 3.0) }.maxBy { line.bed.clear(it.x + cx, it.z + cz) }
+        s.sculpt(Sculpt.Brush.entries.first { it != Sculpt.Brush.FILL && it != Sculpt.Brush.SMOOTH }); s.reach = 2f
+        repeat(60) { s.rub(at, 0.02) }; s.rubbed()
+        val g = Garden.build(scene, s.settled)!!
+        val t = g.scenery.terrain
+        val dug = Terrain.of(scene, plain).at(cx + at.x, cz + at.z) - t.at(cx + at.x, cz + at.z)
+        assertTrue("$dug", dug > 0.1)
+        for (rain in 0..3) {
+            val map = PuddleMap(scene, s.settled, g.scenery, rain)
+            assertTrue("$rain", map.at(cx + at.x, cz + at.z) > 0.8f)
+            println("PUDDLES dug $dug share ${map.share} plain ${PuddleMap(scene, plain, Garden.build(scene, plain)!!.scenery, rain).share}")
+            assertTrue("${map.share}", map.share < 0.35)
+        }
+    }
+
     /** OWNER (1434): "samemu jak w sculptingu opcja napełniania oraz jej przeciwieństwo i łagodzenia". */
     @Test fun theGroundIsFilledTakenAwayAndSmoothedByHand() {
         val s = PlotSession(line, plain)

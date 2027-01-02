@@ -17,9 +17,9 @@ const profile = (points: readonly WallPanelProfilePoint[], u: number): number =>
 }
 
 /** The covering's top along a gable's face line, as the two rakes it makes: where they start, meet and end. */
-type Rakes = { from: number; peak: number; to: number; at(c: number): number }
+export type Rakes = { from: number; peak: number; to: number; at(c: number): number }
 
-function rakesOver(list: readonly Cover[], origin: Vec2, u: Vec2, inward: Vec2, around: number): Rakes | null {
+export function rakesOver(list: readonly Cover[], origin: Vec2, u: Vec2, inward: Vec2, around: number): Rakes | null {
   // the slopes whose outline crosses the face line a hair behind the face
   const p = add2(origin, inward, 0.01)
   const spans: Array<{ lo: number; hi: number; cover: Cover }> = []

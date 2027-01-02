@@ -164,6 +164,7 @@ class LookTest {
         }
         part("beam") { beam() }
         part("edit") { edit() }
+        part("paper") { paper() }
         part("gizmo") { foot(whole = true) }
         part("foot") { foot(whole = false) }
         part("pair") { look("59-rear", 205.0, 14.0, 0.7); pair() }
@@ -523,6 +524,21 @@ class LookTest {
         evidence.drawn(scenario, "edit-07-above")
         compose.runOnIdle { session.lie(false); session.reset() }
         compose.waitUntil(SLOW_MS) { !session.working && session.state?.editCount == 0 }
+        compose.runOnIdle { preview.endHouseEdit() }
+    }
+
+    /** 1444: a storey on paper, the house's front and roof in one sheet, and the sheets a new house is approved on. */
+    private fun paper() {
+        compose.runOnIdle { preview.editFlat = true; preview.editSketch = true; preview.beginHouseEdit() }
+        compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
+        evidence.drawn(scenario, "paper-00-sketch")
+        compose.runOnIdle { preview.houseEdit!!.session.lie(false); preview.houseEdit!!.session.front("minZ"); preview.lookAtSide("minZ") }
+        compose.waitUntil(SLOW_MS) { preview.houseEdit!!.session.sheet?.target == "front:minZ" }
+        evidence.drawn(scenario, "paper-01-front")
+        compose.runOnIdle { preview.endHouseEdit() }
+        compose.runOnIdle { preview.beginHouseEdit(draft = com.buildplan.preview.ui.edit.Draft.PLANS) }
+        compose.waitUntil(SLOW_MS) { preview.houseEdit?.session?.status is EditorStatus.Ready }
+        evidence.drawn(scenario, "paper-02-approve")
         compose.runOnIdle { preview.endHouseEdit() }
     }
 

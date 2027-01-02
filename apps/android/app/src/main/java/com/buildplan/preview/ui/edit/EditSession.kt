@@ -133,6 +133,10 @@ internal class EditSession(
     private val onFold: (Boolean) -> Unit = {},
     flat: Boolean = false,
     private val onFlat: (Boolean) -> Unit = {},
+    sketched: Boolean = false,
+    private val onSketch: (Boolean) -> Unit = {},
+    /** A house that has not been built yet: its storeys are approved one after another, then its front and roof. */
+    val draft: Draft? = null,
     storey: String? = null,
     /** The house on the screen, and the height a thing of it is cut at while a storey lies open. */
     private val standing: () -> ModelScene? = { null },
@@ -206,6 +210,9 @@ internal class EditSession(
 
     /** "Z góry": a storey lies open under the camera and its walls are carried by hand. Remembered. */
     var flat by mutableStateOf(flat)
+        private set
+    /** "Szkic": the open storey is drawn on paper in place of the house (OWNER, 1444). Remembered. */
+    var sketched by mutableStateOf(sketched || draft != null)
         private set
     /** The plans of the house as it stands; null until they have been asked for. */
     var plan by mutableStateOf<DrawnPlan?>(null)
@@ -844,6 +851,22 @@ internal class EditSession(
         if (page is EditPage.Place) page = EditPage.Sheet
     }
 
+    /** One of the three ways to have the house: drawn on paper, from above, or whole. */
+    fun see(how: Seen) {
+        if (how != Seen.WHOLE && sketched != (how == Seen.SKETCH)) { sketched = how == Seen.SKETCH; onSketch(sketched) }
+        lie(how != Seen.WHOLE)
+    }
+    val seen: Seen get() = if (!flat) Seen.WHOLE else if (sketched) Seen.SKETCH else Seen.ABOVE
+
+    /** A sheet of the sketch of a house that is not built yet; null: its front and its roof, on the house itself. */
+    fun sheetOf(level: String?) {
+        if (level == null) { if (flat) rise(); if (EditPick.sideOf(chosen) == null) front(EditPick.FRONT_SIDE) }
+        else { forgetPull(); flat = true; storey = level; choose(null) }
+    }
+
+    /** "Front i dach" of the side [side]: what the front is made of and what the roof is like. */
+    fun front(side: String) { paintHouse(false); choose(EditPick.FRONT + side) }
+
     /** The whole house, for a thing that is not on any open storey; what the owner likes better stays remembered. */
     fun rise() {
         if (!flat) return
@@ -1085,6 +1108,12 @@ internal class EditSession(
         private fun ends(at: Vec3): Map<String, JsonElement> = at.model().let { mapOf("x2" to JsonPrimitive(EditNumbers.clean(it.x)), "z2" to JsonPrimitive(EditNumbers.clean(it.z))) }
     }
 }
+
+/** How the house lies under the hand while it is edited. */
+internal enum class Seen { SKETCH, ABOVE, WHOLE }
+
+/** What of a house that is not built yet is still to be approved: everything, or only its front and its roof. */
+internal enum class Draft { PLANS, FRONT }
 
 /** A point of the picture as the model says it: the one conversion there is, which is its own way back. */
 internal fun Vec3.model(): BundleVec3 = ModelFrame.point(x, y, z).let { BundleVec3(it.x, it.y, it.z) }

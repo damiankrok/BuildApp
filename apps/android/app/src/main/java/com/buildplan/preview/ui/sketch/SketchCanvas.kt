@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -46,6 +47,7 @@ import com.buildplan.preview.sketch.SketchHole
 import com.buildplan.preview.sketch.SketchLevel
 import com.buildplan.preview.sketch.SketchPart
 import com.buildplan.preview.sketch.SketchPoint
+import com.buildplan.preview.sketch.SketchRooms
 import com.buildplan.preview.sketch.SketchStair
 import com.buildplan.preview.sketch.SketchWall
 import com.buildplan.preview.ui.Measure
@@ -106,6 +108,7 @@ internal fun SketchCanvas(
 ) {
     val level = draft.levels[storey]
     val stairs = storey < draft.levels.lastIndex || draft.attic
+    val rooms = remember(level.outline, level.walls) { SketchRooms.of(level).let { it to tinted(it) } }
     var view by remember(sheet) { mutableStateOf<SheetView?>(null) }
     var line by remember { mutableStateOf<SketchWall?>(null) }
     val now by rememberUpdatedState(level)
@@ -192,8 +195,8 @@ internal fun SketchCanvas(
     ) {
         val v = view ?: SheetView.fit(draft, size, 48.dp.toPx())
         raster(v)
-        draft.picture?.let { p ->
-            if (picture != null && storey == 0) {
+        draft.pictureOf(storey)?.let { p ->
+            if (picture != null) {
                 val corner = v.at(SketchPoint(p.x, p.z + p.height * p.metresPerPixel))
                 val k = (p.metresPerPixel * v.scale).toFloat()
                 rotate(-p.turned.toFloat(), corner + Offset(p.width * k / 2, p.height * k / 2)) {
@@ -202,7 +205,13 @@ internal fun SketchCanvas(
             }
         }
         if (storey > 0) drawPath(ring(draft.levels[storey - 1].outline, v), Palette.InkFaint, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))
-        house(level, chosen, v, over = picture != null && storey == 0)
+        rooms.second?.let { tint ->
+            val corner = v.at(SketchPoint(rooms.first.x0, rooms.first.z0 + rooms.first.nz * SketchRooms.CELL))
+            val k = (SketchRooms.CELL * v.scale).toFloat()
+            drawImage(tint, dstOffset = IntOffset(corner.x.roundToInt(), corner.y.roundToInt()), dstSize = IntSize((tint.width * k).roundToInt().coerceAtLeast(1), (tint.height * k).roundToInt().coerceAtLeast(1)))
+        }
+        house(level, chosen, v, over = picture != null)
+        for (r in rooms.first.rooms) length(r.area, v.at(r.middle), words, figures, false, unit = " m²")
         if (stairs) level.stair?.let { stair(it, chosen == SketchPart.Stair, v) }
         line?.let { drawLine(Palette.Accent, v.at(it.a), v.at(it.b), 0.14f * v.scale, StrokeCap.Butt); length((it.b - it.a).length, (v.at(it.a) + v.at(it.b)) / 2f + Offset(0f, -16.dp.toPx()), words, figures, true) }
         sizes(level, chosen, v, words, figures)
@@ -219,6 +228,15 @@ private fun moved(l: SketchLevel, part: SketchPart, from: SketchPoint, to: Sketc
 }
 
 private fun ring(points: List<SketchPoint>, v: SheetView) = Path().apply { points.forEachIndexed { i, p -> v.at(p).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }; close() }
+
+/** Every room in a colour of its own, a pixel a cell: what the drawing falls into is seen before it is a house. */
+private fun tinted(r: SketchRooms): ImageBitmap? {
+    if (r.rooms.isEmpty()) return null
+    val pixels = IntArray(r.nx * r.nz) { c -> val n = r.of[(r.nz - 1 - c / r.nx) * r.nx + c % r.nx]; if (n == 0) 0 else ROOM_TINTS[(n - 1) % ROOM_TINTS.size] }
+    return android.graphics.Bitmap.createBitmap(pixels, r.nx, r.nz, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+private val ROOM_TINTS = intArrayOf(0x4D5FD3B0, 0x4DE9C58A, 0x4D8FC7EE, 0x4DC9B3F0, 0x4DF0A3A3, 0x4DB9D977, 0x4DF0B3DC)
 
 /** A line a metre, a stronger one every five; none where they would run together. */
 private fun DrawScope.raster(v: SheetView) {
@@ -308,8 +326,8 @@ private fun DrawScope.sizes(l: SketchLevel, chosen: SketchPart?, v: SheetView, w
     if (w != null) l.walls.getOrNull(w)?.let { length((it.b - it.a).length, v.at((it.a + it.b) * 0.5) + Offset(0f, -18.dp.toPx()), words, style, true) }
 }
 
-private fun DrawScope.length(m: Double, at: Offset, words: TextMeasurer, style: TextStyle, on: Boolean) {
-    val t = words.measure(String.format(PRODUCT_LOCALE, "%.2f", m), style.copy(color = if (on) Palette.Accent else Palette.Ink))
+private fun DrawScope.length(m: Double, at: Offset, words: TextMeasurer, style: TextStyle, on: Boolean, unit: String = "") {
+    val t = words.measure(String.format(PRODUCT_LOCALE, if (unit.isEmpty()) "%.2f" else "%.1f", m) + unit, style.copy(color = if (on) Palette.Accent else if (unit.isEmpty()) Palette.Ink else Palette.InkMuted))
     val p = at - Offset(t.size.width / 2f, t.size.height / 2f)
     val pad = 4.dp.toPx()
     drawRoundRect(Palette.Ground.copy(alpha = 0.78f), p - Offset(pad, pad / 2), Size(t.size.width + 2 * pad, t.size.height + pad), androidx.compose.ui.geometry.CornerRadius(pad))

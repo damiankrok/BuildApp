@@ -50,6 +50,8 @@ internal class PuddleMap(scene: ModelScene, fenced: Plot, scenery: Scenery, rain
         /** 0 dry ground, else which kind of ground it is, with how willingly water stays there. */
         val kinds = ByteArray(SIZE * SIZE)
         val deep = FloatArray(SIZE * SIZE)
+        /** Ground by the walls and under boards: water neither stands nor is shown there. */
+        val shut = BooleanArray(SIZE * SIZE) { true }
         for (k in 0 until SIZE) for (i in 0 until SIZE) {
             val x = west + (i + 0.5) * stepX
             val z = rear + (k + 0.5) * stepZ
@@ -57,6 +59,7 @@ internal class PuddleMap(scene: ModelScene, fenced: Plot, scenery: Scenery, rain
             val far = outside(x, z)
             val wall = if (far) CLEAR else house.at(walls, x, z)
             if (wall < 0.45 || !far && decks != null && house.at(decks, x, z) < 0.12) continue
+            shut[k * SIZE + i] = false
             val slab = if (far || slabs == null) CLEAR else house.at(slabs, x, z)
             val lane = drive?.let { it.distanceTo(x, z) - half } ?: CLEAR
             // The edge of a paved place stands proud of the lawn: water lies on one side of it or the other.
@@ -69,10 +72,13 @@ internal class PuddleMap(scene: ModelScene, fenced: Plot, scenery: Scenery, rain
         }
         var wetted = 0
         var open = 0
+        // What gathers in the land's own hollows does not stand anywhere else.
+        val ponds = ponds(scenery.terrain, stepX, stepZ)
+        val held = ponds.count { (i, v) -> v >= 0.5f && kinds[i] == GRASS }.toDouble() / max(1, kinds.count { it == GRASS })
         for (kind in byteArrayOf(GRASS, LANE, TERRACE)) {
             val sorted = deep.filterIndexed { i, _ -> kinds[i] == kind }.toFloatArray().also { it.sort() }
             if (sorted.isEmpty()) continue
-            val level = sorted[(sorted.size * (1 - if (kind == GRASS) LAWN else HARD)).toInt().coerceIn(0, sorted.lastIndex)]
+            val level = sorted[(sorted.size * (1 - if (kind == GRASS) max(LAWN - held, 0.15 * LAWN) else HARD)).toInt().coerceIn(0, sorted.lastIndex)]
             val floor = sorted.last()
             for (i in kinds.indices) if (kinds[i] == kind) {
                 val d = deep[i] - level
@@ -82,9 +88,54 @@ internal class PuddleMap(scene: ModelScene, fenced: Plot, scenery: Scenery, rain
                 open++
             }
         }
+        for ((i, v) in ponds) if (!shut[i]) {
+            if (v >= 0.5f && (pixels[4 * i].toInt() and 255) < 128) wetted++
+            pixels[4 * i] = maxOf(pixels[4 * i].toInt() and 255, (v * 255).roundToInt()).toByte()
+        }
         for (o in scene.objects) if (o.hasGeometry) for (part in o.parts) if (!part.part.isTranslucent && part.semanticGroup != SemanticGroup.WALL_INTERIOR) raise(o.positions, part, tone(part), scenery.groundY, stepX, stepZ)
         for (face in 2..3) soften(face)
         share = if (open == 0) 0.0 else wetted.toDouble() / open
+    }
+
+    /**
+     * Where the ground itself holds water (OWNER, 1444: "w naturalnych dołkach w działce jak zrobię rzeźbieniem"): every
+     * place lower than the lowest way out of it, as deep as it lies under the water's level there. The water rises from
+     * the plot's edge inwards, always over the lowest sill first. A deep pit fills to [POND] over its bottom, not to its brim.
+     */
+    private fun ponds(terrain: Terrain, stepX: Double, stepZ: Double): Map<Int, Float> {
+        val high = FloatArray(SIZE * SIZE) { c -> terrain.at(west + (c % SIZE + 0.5) * stepX, rear + (c / SIZE + 0.5) * stepZ).toFloat() }
+        val level = FloatArray(SIZE * SIZE) { Float.NaN }
+        val queue = java.util.PriorityQueue<Long>()
+        // The height first, the place in the low bits; heights are made positive so that they order as numbers do.
+        fun put(c: Int, y: Float) { level[c] = y; queue.add(((y + 1000.0) * 1e5).toLong() shl 20 or c.toLong()) }
+        for (c in high.indices) if (c % SIZE == 0 || c % SIZE == SIZE - 1 || c / SIZE == 0 || c / SIZE == SIZE - 1) put(c, high[c])
+        fun round(c: Int, use: (Int) -> Unit) { if (c % SIZE > 0) use(c - 1); if (c % SIZE < SIZE - 1) use(c + 1); if (c >= SIZE) use(c - SIZE); if (c < SIZE * (SIZE - 1)) use(c + SIZE) }
+        while (queue.isNotEmpty()) {
+            val c = (queue.poll()!! and 0xFFFFF).toInt()
+            round(c) { to -> if (level[to].isNaN()) put(to, max(high[to], level[c])) }
+        }
+        val out = HashMap<Int, Float>()
+        val seen = BooleanArray(SIZE * SIZE)
+        for (start in high.indices) {
+            if (seen[start] || level[start] - high[start] < SKIN) continue
+            val pool = ArrayList<Int>().apply { add(start) }
+            seen[start] = true
+            var at = 0
+            while (at < pool.size) round(pool[at++]) { to -> if (!seen[to] && level[to] - high[to] >= SKIN) { seen[to] = true; pool.add(to) } }
+            val floor = pool.minOf { high[it] }
+            val brim = pool.maxOf { level[it] }
+            // The land's own broad swells are trodden and washed anew between two rains (see `hollow`); a dug one stays.
+            if (brim - floor < PIT * sqrt(pool.size * stepX * stepZ)) continue
+            val top = min(brim, floor + POND)
+            // A dent of a few millimetres or of a hand's breadth is the lawn's own unevenness.
+            if (top - floor < DENT || pool.size * stepX * stepZ < 0.15) continue
+            val reached = HashSet(pool)
+            var edge: List<Int> = pool
+            // A little past the brim too, falling away from it: the water's edge lies on the ground's own contour.
+            repeat(3) { val next = ArrayList<Int>(); for (c in edge) round(c) { to -> if (reached.add(to)) next.add(to) }; edge = next }
+            for (c in reached) out[c] = max(out[c] ?: 0f, (0.5f + 0.5f * (top - high[c]) / (top - floor)).coerceIn(0f, 1f))
+        }
+        return out
     }
 
     /** The house's colours run together a little: a mirror a hand's breadth fine would show every post as a flash. */
@@ -152,6 +203,12 @@ internal class PuddleMap(scene: ModelScene, fenced: Plot, scenery: Scenery, rain
         /** What of the lawn, and of the drive and a paved terrace, is under water when it rains long. */
         const val LAWN = 0.075
         const val HARD = 0.12
+        /** How deep water gathers in a pit, how deep a dent has to be to hold any, and what counts as under water, metres. */
+        private const val POND = 0.45f
+        private const val DENT = 0.025f
+        /** A hollow this deep for its breadth is a pit, and fills. */
+        private const val PIT = 0.03f
+        private const val SKIN = 0.004f
         /** The heights' whole byte, metres. */
         const val TALL = 16.0
         private const val BLUR = 5

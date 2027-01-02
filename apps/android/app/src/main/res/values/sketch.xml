@@ -75,7 +75,16 @@
     <string name="sketch_build">Zbuduj dom</string>
     <string name="sketch_building">Buduję dom…</string>
     <string name="sketch_reading">Szukam ścian na zdjęciu…</string>
-    <string name="sketch_read_done">Tyle odczytałem. Sprawdź ściany i podaj długość jednej z nich: skalę zgadłem z szerokości drzwi.</string>
+    <string name="sketch_read_done">Tyle odczytałem. Kolory to pomieszczenia. Sprawdź ściany i przejścia, podaj długość jednej z nich: skalę zgadłem z szerokości drzwi.</string>
+    <string name="sketch_read_over">Rzut piętra leży nad parterem. Sprawdź ściany i przejścia.</string>
+    <string name="sketch_read_over_nothing">Nie rozpoznałem ścian na tym zdjęciu. Narysuj je palcem albo wybierz „Ściany jak niżej”.</string>
+    <string name="sketch_storey_picture">Rzut piętra ze zdjęcia</string>
+    <string name="sketch_storey_like">Ściany jak niżej</string>
+    <string name="sketch_ways">Znajdź przejścia</string>
+    <string name="sketch_ways_found">Zaznaczyłem przejścia między pomieszczeniami. Dotknij drzwi lub ściany, żeby je zmienić albo usunąć.</string>
+    <string name="sketch_ways_none">Nie widzę więcej przejść. Dorysuj ścianę tam, gdzie kończy się pomieszczenie.</string>
+    <string name="sketch_to_passage">Zmień na przejście</string>
+    <string name="sketch_to_door">Zmień na drzwi</string>
     <string name="sketch_read_nothing">Nie rozpoznałem ścian na tym zdjęciu. Dopasuj obrys do rysunku pod spodem.</string>
     <string name="sketch_picture_unreadable">Nie udało się otworzyć tego zdjęcia.</string>
     <string name="sketch_refused">Tego domu nie da się tak zbudować.</string>

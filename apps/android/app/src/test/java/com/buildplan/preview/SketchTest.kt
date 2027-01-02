@@ -16,8 +16,10 @@ import com.buildplan.preview.sketch.SketchLevel
 import com.buildplan.preview.sketch.SketchPart
 import com.buildplan.preview.sketch.SketchPoint
 import com.buildplan.preview.sketch.SketchRoof
+import com.buildplan.preview.sketch.SketchRooms
 import com.buildplan.preview.sketch.SketchShapes
 import com.buildplan.preview.sketch.SketchStair
+import com.buildplan.preview.sketch.SketchWall
 import com.buildplan.preview.ui.Sheet
 import com.buildplan.preview.ui.ShellState
 import java.io.File
@@ -44,6 +46,21 @@ class SketchTest {
         l = SketchHand.addWall(l, SketchHand.drawnWall(l, p(6.0, 0.3), p(6.1, 4.0))!!)
         for ((k, at) in listOf(SketchHole.WINDOW to p(12.0, 6.5), SketchHole.DOOR to p(3.0, 0.1), SketchHole.DOOR to p(6.1, 2.0))) l = l.copy(openings = l.openings + SketchHand.opening(l, k, at)!!)
         return l
+    }
+
+    @Test fun gapsBetweenRoomsBecomeDoorsAndPassages() {
+        // A wall across with a door's gap in it, and one that stops 2 m short of the front wall.
+        val l = SketchLevel(SketchShapes.RECTANGLE, listOf(SketchWall(p(0.42, 4.5), p(5.0, 4.5)), SketchWall(p(6.0, 4.5), p(11.58, 4.5)), SketchWall(p(8.0, 4.5), p(8.0, 2.4))))
+        assertEquals(1, SketchRooms.of(l).rooms.size)
+        val linked = SketchRooms.linked(l)
+        assertEquals(3, SketchRooms.of(linked).rooms.size)
+        assertEquals(listOf(SketchHole.DOOR, SketchHole.PASSAGE), linked.openings.map { it.kind }.sorted())
+        assertEquals(linked, SketchRooms.linked(linked))
+        // A wall standing free in a room parts nothing.
+        val free = SketchLevel(SketchShapes.RECTANGLE, listOf(SketchWall(p(6.0, 4.0), p(7.0, 4.0))))
+        assertEquals(free, SketchRooms.linked(free))
+        // Without the wall its door goes too.
+        assertEquals(1, SketchHand.removeWall(linked, linked.walls.lastIndex).openings.size)
     }
 
     @Test fun aDrawnWallIsStraightAndEndsAtTheWallsItNearlyReaches() {

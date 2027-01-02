@@ -8,6 +8,7 @@
  * The log is a list of steps, a RESET among them: taking one back is dropping the last step that applies. A step that no
  * longer applies (the delivered house changed under it) is passed over, kept in the log and reported.
  */
+import { isFront } from './fronts.js'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -259,7 +260,7 @@ export class HouseEditorEngine {
     }
     const known = this.sheets.get(target)
     if (known) return known
-    if (!findObject(model, objectOf(target))) throw new Refused({ code: 'UNKNOWN_TARGET', target })
+    if (!isFront(target) && !findObject(model, objectOf(target))) throw new Refused({ code: 'UNKNOWN_TARGET', target })
     const sheet = editorOf(model, target)?.sheet(model, target)
     if (!sheet) throw new Refused({ code: 'NOT_EDITABLE', target })
     const twin = twinOf(model, objectOf(target), editorOf)

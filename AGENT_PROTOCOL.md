@@ -35,6 +35,9 @@ reference answer to match the generated model.
 
 ## 3. Check proportionately
 
+OWNER (1444): the OWNER is the main tester. Run only the tests of what changed, typecheck, the build and at most one short
+look on the emulator; no full suites or long device runs for a single feature, and nothing about unrelated parts.
+
 During small edits run the cause test and relevant consumer/composition checks.
 At a coherent checkpoint run typecheck including affected tests, package and
 integration checks, then the relevant build/runtime path. Read actual scripts:
