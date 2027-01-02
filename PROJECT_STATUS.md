@@ -12,6 +12,9 @@
 
 ## Current summary (read first)
 
+- **Android 1442**. Edycja otwiera się na całym domu, od zewnątrz; „Z góry” zostaje jako wybór, który aplikacja pamięta, a element
+  przytrzymany na domu zawsze edytuje się tam, gdzie go widać. Chodnik wychodzi na wprost drzwi także wtedy, gdy po edycji rama albo
+  inna część domu sięga dalej niż taras, jeśli nic nie stoi mu na drodze.
 - **Android 1441**. Każdy wymiar z panelu ma uchwyt na modelu. Dotknięta płaska powierzchnia, także nowo powstała, podświetla się
   i daje się ciągnąć własną strzałką. Spód ściany ramy schodzi do spodu balkonu, więc ząb obok niego znika. Belka łączy się z bokiem
   balkonu także wtedy, gdy trafia w niego tylko częścią czoła. Gizmo ma trzy strzałki i kwadraty dla dwóch kierunków naraz.

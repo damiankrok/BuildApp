@@ -335,6 +335,15 @@ byte as one made from nothing (`engine.test.ts`).
 is drawn down to its four words and up again (`EditSession.fold`, remembered); "Wygląd" brings it up by itself. "Przyciągaj"
 stands beside the glass, "Symetria" among the actions of the thing in hand.
 
+## Edited from outside first; the path from the door (1442)
+
+- The editor used to open from above until the owner chose otherwise, and so did a wall or a balcony held on the whole house. It now
+  opens on the whole house (`editFlat`, a new key, off at first). A thing that was held is edited in the view it was held in; the view
+  from above is for whoever chose it, and remembered.
+- `PathAxis.from` took the terrace for lying inside the house as soon as anything reached further out than its edge, and led the path
+  out at the side, beside the drive. What counts now is the ground before the door (`Footprint`, the solids near the ground, not the
+  boxes round them): while it is free the path goes straight ahead.
+
 ## Every dimension by hand, any flat side, the whole gizmo (1441)
 
 What the owner met in 1440, and where each came from:

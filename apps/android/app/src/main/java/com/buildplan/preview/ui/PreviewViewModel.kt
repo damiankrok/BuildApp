@@ -301,9 +301,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         get() = prefs.getBoolean(FOLD_KEY, false)
         set(on) = prefs.edit().putBoolean(FOLD_KEY, on).apply()
 
-    /** The house is edited from above, a storey at a time. */
+    /** The house is edited from above, a storey at a time; until the owner asks for that, whole and from outside (OWNER, 1442). */
     internal var editFlat: Boolean
-        get() = prefs.getBoolean(FLAT_KEY, true)
+        get() = prefs.getBoolean(FLAT_KEY, false)
         set(on) = prefs.edit().putBoolean(FLAT_KEY, on).apply()
 
     /** The storey that lies open while it is edited from above; null: the house is whole. */
@@ -2802,7 +2802,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         const val SNAP_KEY = "edit.snap"
         const val FOLD_KEY = "editFolded"
         const val GIZMO_KEY = "edit.gizmo.local"
-        const val FLAT_KEY = "edit.above"
+        const val FLAT_KEY = "edit.above.2"
         private const val ABOVE_STEP_MS = 360L
         private const val ABOVE_NEAREST_M = 9.0
         private const val ABOVE_FARTHEST = 12.0

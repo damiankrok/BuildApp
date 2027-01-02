@@ -110,9 +110,18 @@ class SceneryTest {
         assertEquals(1.0, side.dirX, 1e-9)
         assertEquals(12.05, side.startX, 1e-9)
         // a balcony drawn out over the front (1437) hangs above the way and does not send it round the house
-        val under = PathAxis.from(house.copy(min = Vec3(0.0, 0.0, -1.0)), terrace, door, 6.0, 4.5, 14.0, house)!!
+        val wider = house.copy(min = Vec3(0.0, 0.0, -1.0))
+        val under = PathAxis.from(wider, terrace, door, 6.0, 4.5, 14.0) { _, _ -> 3.0 }!!
         assertEquals(4.7, under.startX, 1e-9)
         assertEquals(-1.0, under.dirZ, 1e-9)
+        // OWNER (1442): a post or a frame that stands out beside the way does not send it round the house either
+        val beside = PathAxis.from(wider, terrace, door, 6.0, 4.5, 14.0) { x, _ -> maxOf(0.0, x - 0.6) }!!
+        assertEquals(4.7, beside.startX, 1e-9)
+        assertEquals(0.0, beside.startZ, 1e-9)
+        assertEquals(-1.0, beside.dirZ, 1e-9)
+        // what stands right before the door does
+        val closed = PathAxis.from(wider, terrace, door, 6.0, 4.5, 14.0) { _, z -> maxOf(0.0, z + 0.8) }!!
+        assertEquals(1.0, closed.dirX, 1e-9)
     }
 
     @Test

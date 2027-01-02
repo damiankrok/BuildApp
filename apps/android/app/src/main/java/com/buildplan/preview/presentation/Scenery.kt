@@ -284,9 +284,9 @@ class Scenery(
         internal fun approach(scene: ModelScene, radius: Double): PathAxis? {
             val b = scene.bounds
             return entrance(scene)?.let { (t, d) ->
-                // What begins lower than the door's head stands in the way; what begins above it is walked under.
-                val foot = scene.objects.filter { it.hasGeometry && !it.bounds.isEmpty && it.bounds.min.y < d.bounds.max.y - 0.3 }.fold(Bounds.EMPTY) { all, o -> all.union(o.bounds) }
-                PathAxis.from(b, t.bounds, d.bounds, scene.site.center.x, scene.site.center.z, radius, foot)
+                // What stands on the ground, by its own solids: a frame round the whole front stands on its two legs alone.
+                val ground by lazy(LazyThreadSafetyMode.NONE) { Footprint.of(scene, Plot.grade(scene), paving = false) }
+                PathAxis.from(b, t.bounds, d.bounds, scene.site.center.x, scene.site.center.z, radius) { x, z -> ground.distance(x, z) }
             }
         }
 
@@ -465,9 +465,11 @@ class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dir
          * Out of the house through [door] across [terrace]: along the plan axis on which the terrace lies at the
          * house's edge ([house] is the whole scene's box) — the axis the door faces along when the terrace lies at
          * an edge on it — starting at the terrace's outer edge opposite the door's middle and ending 0.4 m inside
-         * the base's rim. Null when the terrace lies at no edge or nothing is left.
+         * the base's rim. Where another part of the house reaches further out than the terrace, the way is still straight
+         * ahead as long as nothing stands in it; [room]: how far the nearest thing that stands is from a place (OWNER, 1442: a
+         * frame drawn out at one side sent the path round the other). Null when the terrace lies at no edge or nothing is left.
          */
-        fun from(house: Bounds, terrace: Bounds, door: Bounds, cx: Double, cz: Double, radius: Double, foot: Bounds = house): PathAxis? {
+        fun from(house: Bounds, terrace: Bounds, door: Bounds, cx: Double, cz: Double, radius: Double, room: ((Double, Double) -> Double)? = null): PathAxis? {
             val doorX = (door.min.x + door.max.x) / 2.0
             val doorZ = (door.min.z + door.max.z) / 2.0
             fun edges(of: Bounds) = listOf(
@@ -481,8 +483,7 @@ class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dir
             val doorFacesX = door.max.x - door.min.x < door.max.z - door.min.z
             val atEdge = edges(house)
             fun ahead(of: List<Triple<Double, Pair<Double, Double>, Pair<Double, Double>>>) = of.filter { (it.second.first != 0.0) == doorFacesX }.minByOrNull { it.first }
-            // a balcony drawn out past the terrace hangs over the way out and does not close it (OWNER, 1437)
-            val (_, dir, start) = ahead(atEdge) ?: ahead(edges(foot))
+            val (_, dir, start) = ahead(atEdge) ?: room?.let { straight(house, terrace, door, doorFacesX, it) }
                 ?: atEdge.minByOrNull { it.first } ?: return null
             // to the rim along the direction: |start + dir·t − centre| = radius − 0.4
             val ox = start.first - cx
@@ -493,6 +494,28 @@ class PathAxis(val startX: Double, val startZ: Double, val dirX: Double, val dir
             if (disc <= 0.0) return null
             val length = -along + sqrt(disc)
             return if (length < 1.0) null else PathAxis(start.first, start.second, dir.first, dir.second, length)
+        }
+
+        /** The way the door faces, over the side on which the terrace lies before it; null where something stands in the way. */
+        private fun straight(house: Bounds, terrace: Bounds, door: Bounds, alongX: Boolean, room: (Double, Double) -> Double): Triple<Double, Pair<Double, Double>, Pair<Double, Double>>? {
+            fun lo(b: Bounds, x: Boolean) = if (x) b.min.x else b.min.z
+            fun hi(b: Bounds, x: Boolean) = if (x) b.max.x else b.max.z
+            val before = hi(terrace, alongX) - hi(door, alongX)
+            val behind = lo(door, alongX) - lo(terrace, alongX)
+            if (max(before, behind) <= 0.0) return null
+            val forward = before >= behind
+            val edge = if (forward) hi(terrace, alongX) else lo(terrace, alongX)
+            val middle = (lo(door, !alongX) + hi(door, !alongX)) / 2.0
+            val out = if (forward) 1.0 else -1.0
+            val end = if (forward) hi(house, alongX) - edge else edge - lo(house, alongX)
+            // The wall the door is in is near, and not in the way.
+            var gone = max(0.0, Scenery.PATH_WIDTH_M / 2.0 + 0.2 - max(before, behind))
+            while (gone <= end) {
+                val at = edge + out * gone
+                if ((if (alongX) room(at, middle) else room(middle, at)) < Scenery.PATH_WIDTH_M / 2.0) return null
+                gone += 0.1
+            }
+            return Triple(0.0, if (alongX) out to 0.0 else 0.0 to out, if (alongX) edge to middle else middle to edge)
         }
     }
 }
