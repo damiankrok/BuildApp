@@ -62,5 +62,5 @@ Drugie zgłoszenie do tej samej wersji: krople i płatki stoją na ekranie jak n
   pod dachem, płyta rozlewa się bez plam.
 - Emulator, ogród w deszczu: zegar idzie, gdy dom jest zostawiony sam i gdy telefon jest ciepły (stan wymuszony), staje przy gorącym
   i rusza znów po ochłodzeniu. Na dwóch zrzutach pies jest w innym miejscu, krople także. Robota na zrzutach nie widać; korzysta z tego samego zegara.
-- Przycięcie przy dachu: sadzenie ogrodu w jednej klatce spadło z 2326 ms do 59 ms pracy procesora (emulator). Pierwsze narysowanie gotowego
+- Przycięcie przy dachu: sadzenie ogrodu w jednej klatce spadło z 2326 ms do najwyżej 64 ms pracy procesora (emulator). Pierwsze narysowanie gotowego
   ogrodu nadal jest najcięższą klatką; na telefonie nie zostało zmierzone.
